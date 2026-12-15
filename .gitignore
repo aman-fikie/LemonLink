@@ -1,0 +1,32 @@
+# Secrets and local environment (never commit real .env files)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Node / NestJS
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Flutter / Dart
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+mobile/lib/l10n/generated/
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/ios/Pods/
+*.iml
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

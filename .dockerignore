@@ -1,0 +1,21 @@
+# Root build context ignore list (used by the local Kafka image build).
+.git
+.gitignore
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+
+**/node_modules
+backend/dist
+backend/coverage
+mobile/build
+mobile/.dart_tool
+
+# Local tooling and editor files
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+*.log

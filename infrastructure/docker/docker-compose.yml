@@ -1,0 +1,243 @@
+name: lemonlink
+
+# Run from the repository root with the .env file supplied explicitly:
+#   docker compose --env-file .env -f infrastructure/docker/docker-compose.yml up -d --build
+# Relative paths below are resolved from this file's folder (infrastructure/docker).
+
+# Shared backend configuration. Every backend instance is stateless and identical
+# except for INSTANCE_ID, so it can be copied or scaled horizontally.
+
+x-backend-common: &backend-common
+  build:
+    context: ../../backend
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  depends_on:
+    postgres-primary:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    kafka:
+      condition: service_healthy
+  healthcheck: &backend-healthcheck
+    test:
+      [
+        "CMD",
+        "node",
+        "-e",
+        "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+      ]
+    interval: 10s
+    timeout: 5s
+    retries: 10
+    start_period: 15s
+  networks:
+    - lemonlink_net
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  PORT: "3000"
+  DB_HOST: postgres-primary
+  DB_PORT: "5432"
+  DB_USER: ${POSTGRES_USER:-lemonlink}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:-lemonlink_dev}
+  DB_NAME: ${POSTGRES_DB:-lemonlink}
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-lemonlink_redis_dev}
+  KAFKA_BROKERS: kafka:9092
+  CORS_ORIGINS: "*"
+
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL primary (read/write). Configured for streaming replication.
+  # ---------------------------------------------------------------------------
+  postgres-primary:
+    image: postgres:16-alpine
+    container_name: lemonlink-postgres-primary
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lemonlink}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lemonlink_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-lemonlink}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-lemonlink_repl_dev}
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - wal_keep_size=256MB
+      - -c
+      - hot_standby=on
+      - -c
+      - listen_addresses=*
+    volumes:
+      - pg_primary_data:/var/lib/postgresql/data
+      - ../database/primary/init-replication.sh:/docker-entrypoint-initdb.d/00-init-replication.sh:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-lemonlink} -d ${POSTGRES_DB:-lemonlink}",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    networks:
+      - lemonlink_net
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL standby. Clones the primary with pg_basebackup on first start
+  # and then streams WAL records continuously (hot standby).
+  # ---------------------------------------------------------------------------
+  postgres-replica:
+    image: postgres:16-alpine
+    container_name: lemonlink-postgres-replica
+    restart: unless-stopped
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lemonlink}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lemonlink_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-lemonlink}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-lemonlink_repl_dev}
+      PGPASSWORD: ${POSTGRES_REPLICATION_PASSWORD:-lemonlink_repl_dev}
+    volumes:
+      - pg_replica_data:/var/lib/postgresql/data
+      - ../database/replica/entrypoint.sh:/usr/local/bin/setup-replica.sh:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/setup-replica.sh"]
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-lemonlink} -d ${POSTGRES_DB:-lemonlink} && psql -U ${POSTGRES_USER:-lemonlink} -d ${POSTGRES_DB:-lemonlink} -tAc 'SELECT pg_is_in_recovery()' | grep -q t",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 15s
+    networks:
+      - lemonlink_net
+
+  # ---------------------------------------------------------------------------
+  # Redis: cache, shared presence, Socket.IO adapter backend.
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: lemonlink-redis
+    restart: unless-stopped
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--requirepass",
+        "${REDIS_PASSWORD:-lemonlink_redis_dev}",
+      ]
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "redis-cli -a ${REDIS_PASSWORD:-lemonlink_redis_dev} ping 2>/dev/null | grep -q PONG",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - lemonlink_net
+
+  # ---------------------------------------------------------------------------
+  # Apache Kafka 3.9 in KRaft mode (single node for local development).
+  # Image is built from the official Apache binary release (infra/kafka).
+  # ---------------------------------------------------------------------------
+  kafka:
+    build:
+      context: ../..
+      dockerfile: infrastructure/kafka/Dockerfile
+    image: lemonlink-kafka:local
+    container_name: lemonlink-kafka
+    restart: unless-stopped
+    environment:
+      KAFKA_CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    ports:
+      - "9094:9094"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+    networks:
+      - lemonlink_net
+
+  # ---------------------------------------------------------------------------
+  # Backend instances. Requests are load balanced by Nginx.
+  # ---------------------------------------------------------------------------
+  backend-1:
+    <<: *backend-common
+    container_name: lemonlink-backend-1
+    environment:
+      <<: *backend-env
+      INSTANCE_ID: backend-1
+
+  backend-2:
+    <<: *backend-common
+    container_name: lemonlink-backend-2
+    environment:
+      <<: *backend-env
+      INSTANCE_ID: backend-2
+
+  # ---------------------------------------------------------------------------
+  # Nginx: single entry point, reverse proxy, least-connection load balancing.
+  # ---------------------------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: lemonlink-nginx
+    restart: unless-stopped
+    depends_on:
+      backend-1:
+        condition: service_healthy
+      backend-2:
+        condition: service_healthy
+    ports:
+      - "${NGINX_PORT:-8080}:80"
+    volumes:
+      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/api/v1/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - lemonlink_net
+
+networks:
+  lemonlink_net:
+    driver: bridge
+
+volumes:
+  pg_primary_data:
+  pg_replica_data:
+  redis_data:
+  kafka_data:

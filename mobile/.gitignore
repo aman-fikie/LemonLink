@@ -1,0 +1,10 @@
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+lib/l10n/generated/
+android/.gradle/
+android/local.properties
+ios/Pods/
+.DS_Store

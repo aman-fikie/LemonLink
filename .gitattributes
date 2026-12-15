@@ -1,0 +1,6 @@
+# Keep shell scripts and container files with LF line endings on every platform.
+# Container entrypoints fail with CRLF line endings.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
