@@ -1,0 +1,198 @@
+# PostgreSQL Setup and Migrations
+
+Status: backend foundation milestone. PostgreSQL 16 runs in Docker Compose. The first
+migration creates only the authentication/user-management foundation tables described in
+`database-design.md` sections 3.1 to 3.3. No registration or login code exists yet.
+
+## 1. Choice: raw `pg` + numbered SQL migrations
+
+The approved architecture selects raw parameterized SQL with the `pg` driver and numbered
+SQL migration files (technology decision D-13). No ORM is added.
+
+- Connection pool: `backend/src/infra/database.service.ts` (`DatabaseService`).
+- Configuration: `backend/src/config/env.validation.ts` and
+  `backend/src/config/database.config.ts`.
+- Migrations: `backend/migrations/*.sql`, applied by
+  `backend/src/database/migration-runner.ts` through the CLI in
+  `backend/src/database/migrate.ts`.
+- Applied files are tracked in the `schema_migrations` table (`version` = file name,
+  `applied_at` = time applied).
+
+## 2. Environment variables
+
+Set these in `backend/.env` (host development) or in Compose environment variables.
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `DB_HOST` | `localhost` | `postgres-primary` inside Compose |
+| `DB_PORT` | `5432` | Host port of the primary |
+| `DB_USER` | `lemonlink` | Must match `POSTGRES_USER` |
+| `DB_PASSWORD` | **required** | No default; the app fails at startup if missing or blank |
+| `DB_NAME` | `lemonlink` | Must match `POSTGRES_DB` |
+| `DB_POOL_MAX` | `10` | 1–100 |
+| `DB_CONNECTION_TIMEOUT_MS` | `2000` | 100–60000 |
+| `DB_SSL` | `false` | `true` enables TLS to PostgreSQL |
+| `DB_SSL_REJECT_UNAUTHORIZED` | `true` | Only used when `DB_SSL=true` |
+
+The root `.env` configures Compose (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`,
+`POSTGRES_REPLICATION_PASSWORD`, `REDIS_PASSWORD`, `NGINX_PORT`). `.env` files are ignored
+by Git. Templates are `.env.example` and `backend/.env.example`.
+
+## 3. Start PostgreSQL with Docker Compose
+
+Start Docker Desktop first.
+
+### Git Bash (from the repository root)
+
+```bash
+cp .env.example .env
+cp backend/.env.example backend/.env
+bash scripts/compose.sh up -d postgres-primary
+bash scripts/compose.sh ps
+```
+
+### Windows PowerShell (from the repository root)
+
+```powershell
+Copy-Item -Path .env.example -Destination .env -ErrorAction SilentlyContinue
+Copy-Item -Path backend\.env.example -Destination backend\.env -ErrorAction SilentlyContinue
+
+docker compose --env-file .env -f infrastructure/docker/docker-compose.yml up -d postgres-primary
+docker compose --env-file .env -f infrastructure/docker/docker-compose.yml ps
+```
+
+Wait until `lemonlink-postgres-primary` shows `healthy`. Check it:
+
+```powershell
+docker exec lemonlink-postgres-primary pg_isready -U lemonlink -d lemonlink
+docker ps --filter "name=lemonlink-postgres" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+```
+
+| Service | Host address | Purpose |
+| --- | --- | --- |
+| `postgres-primary` | `localhost:5432` | Read/write database |
+| `postgres-replica` | `localhost:5433` | Hot standby (streaming replica) |
+
+Only the primary is used by the API. Read routing to the replica is not implemented.
+
+### Stop PostgreSQL
+
+Git Bash:
+
+```bash
+bash scripts/compose.sh stop postgres-primary
+# or remove the container (data volume is kept):
+bash scripts/compose.sh down
+```
+
+PowerShell:
+
+```powershell
+docker compose --env-file .env -f infrastructure/docker/docker-compose.yml stop postgres-primary
+docker compose --env-file .env -f infrastructure/docker/docker-compose.yml down
+```
+
+To also delete local database volumes, run `down -v` in either shell. That removes all
+local data.
+
+## 4. Run migrations
+
+Migrations need PostgreSQL running and `backend/.env` present (or the same `DB_*`
+variables set in the environment).
+
+### Git Bash
+
+```bash
+cd backend
+npm ci
+npm run migrate
+```
+
+### Windows PowerShell
+
+```powershell
+cd backend
+npm ci
+npm run migrate
+```
+
+Expected first run:
+
+```text
+Applied migration 001_auth_foundation.sql
+Migrations complete: 1 applied, 0 already applied.
+```
+
+A second run reports `0 applied, 1 already applied.` and changes nothing.
+
+Inside the Docker image, use the compiled script:
+
+```powershell
+docker exec lemonlink-backend-1 npm run migrate:prod
+```
+
+(The backend image copies `migrations/` into `/app/migrations`.)
+
+### Migration rules
+
+- Files live in `backend/migrations/` and are named `NNN_lowercase_name.sql`, for example
+  `001_auth_foundation.sql`.
+- Pending files apply in file-name order.
+- Each file runs inside its own transaction. A failure rolls back that file, stops the run,
+  and exits with code 1. Already applied files stay applied.
+- A PostgreSQL advisory lock prevents two instances from running migrations at the same
+  time.
+- Never edit an applied migration file. Add a new numbered file.
+
+## 5. What migration `001_auth_foundation.sql` creates
+
+These tables follow `database-design.md` sections 3.1 to 3.3:
+
+| Table | Purpose |
+| --- | --- |
+| `users` | Account identity and credentials: `id`, `username` (lower-case, 3–30 chars), `email` (case-insensitive, optional), `phone` (optional), `password_hash`, `date_of_birth`, `role` (`user`/`moderator`), `status` (`active`/`suspended`/`deleted`), timestamps. A `CHECK` requires at least one of `email` or `phone`. |
+| `profiles` | One row per user: `display_name` (1–80 chars), `bio` (max 300), `avatar_url`, `cover_url`, `locale` (`en`/`am`), timestamps. |
+| `sessions` | Refresh-token sessions: `id`, `user_id`, `family_id`, unique `refresh_token_hash`, `expires_at`, `revoked_at`, timestamps, optional `user_agent` and `ip`. |
+
+The migration also creates the `citext` extension and records itself in
+`schema_migrations`.
+
+Notes:
+
+- No verification columns or verification tables are created. The verification method is an
+  open SRS decision.
+- No seed users are created.
+- No registration or login code exists in this milestone.
+
+Verify the tables and migration state:
+
+```powershell
+docker exec lemonlink-postgres-primary psql -U lemonlink -d lemonlink -c "\dt"
+docker exec lemonlink-postgres-primary psql -U lemonlink -d lemonlink -c "SELECT version, applied_at FROM schema_migrations;"
+```
+
+## 6. Connection handling and failure behavior
+
+- The pool is created at startup from validated environment values.
+- At startup, the API pings PostgreSQL once. On success it logs
+  `PostgreSQL connection established`. On failure it logs a warning and keeps running, so
+  health endpoints can report the problem.
+- Idle client errors are logged.
+- `GET /api/v1/health` returns `503` with `checks.database.status = "down"` and
+  `code = "DATABASE_UNREACHABLE"`.
+- `GET /api/v1/health/ready` returns `503` with `status = "not_ready"` and the same code.
+- Raw driver errors are logged on the server and are not included in API responses.
+- Feature modules can use `DatabaseService.getPool()` for parameterized queries or
+  `DatabaseService.withTransaction()` to commit/roll back one transaction and release the
+  client.
+- On shutdown, the pool is closed (`app.enableShutdownHooks()` in `main.ts`).
+
+## 7. Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| `Invalid environment configuration: DB_PASSWORD …` | Create `backend/.env` from `backend/.env.example`, or set `DB_PASSWORD`. |
+| `ECONNREFUSED 127.0.0.1:5432` | Docker Desktop is running and `postgres-primary` is healthy. Check port 5432 is not used by another service. |
+| `password authentication failed for user "lemonlink"` | `backend/.env` `DB_USER`/`DB_PASSWORD` must match the root `.env` `POSTGRES_USER`/`POSTGRES_PASSWORD` values used when the volume was created. Changing root `.env` later does not change an existing volume; remove the volume with `down -v` for a fresh local database. |
+| `Migration … failed` | Read the message: it names the file. Fix the SQL in a new migration or reset the local volume if the failed file never committed. |
+| `schema "public" already exists` or tables missing after `migrate` | Check the command ran from `backend/` so `backend/.env` was loaded, or pass `DB_*` variables explicitly. |

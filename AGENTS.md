@@ -105,13 +105,18 @@ Direct Compose command (same result):
 docker compose --env-file .env -f infrastructure/docker/docker-compose.yml up -d --build
 ```
 
-Mobile (`cd mobile`, after Flutter is installed):
+Mobile (from the repository root; Flutter 3.50.3 is installed locally at
+`C:/Users/hi/flutter` and is not on the system PATH):
 
 ```bash
+export PATH="/c/Users/hi/flutter/bin:$PATH"
+cd mobile
 flutter pub get
 flutter gen-l10n
+flutter analyze
 flutter test
-flutter build apk --debug
+# Device build (needs android/ios platform folders and Android SDK / Xcode):
+# flutter build apk --debug
 ```
 
 ## 6. Work rules
@@ -125,8 +130,8 @@ flutter build apk --debug
 6. Run the smallest relevant check (compile, lint, focused test) after a change.
 7. Never claim a feature works unless you tested it. If you could not run a check, say so.
 8. Report commands executed, files created or changed, and test results.
-9. Do not implement features outside the current milestone. Phase 3 is project setup only:
-   no authentication or business features yet.
+9. Do not implement features outside the current milestone. For example, UI foundation
+   work must not add authentication, backend calls, or business features.
 10. Do not present the Docker Compose stack as production-ready. It is a single-host
     development/demo stack. Automatic database failover is not implemented.
 
@@ -137,13 +142,34 @@ flutter build apk --debug
   Kafka (KRaft, local build), two backend instances, Nginx `least_conn`.
   Backend tests and build pass. Full stack runtime verification is still pending.
 - **Phase 2:** architecture and database design documents (no feature code).
-- **Phase 3 (this setup):** monorepo layout, tooling configs, scripts, docs. No business
-  features.
-- **Flutter:** SDK is not installed on the build machine. `mobile/` is a hand-written
-  scaffold (theme, router, l10n, placeholder screens) and is **unverified**. Platform
-  folders (`android/`, `ios/`) are not generated yet. After installing Flutter, run
-  `flutter create --platforms=android,ios --org com.lemonlink .` inside `mobile/`, review
-  the diff, then run pub get, gen-l10n, tests, and a debug build.
+- **Phase 3:** monorepo layout, tooling configs, scripts, docs. No business features.
+- **Backend foundation milestone:** validated environment configuration, PostgreSQL pool
+  and numbered SQL migrations (`backend/migrations/001_auth_foundation.sql` creates
+  `users`, `profiles`, `sessions`), global validation, centralized error responses with
+  stable codes, request logging, `X-Lemonlink-Instance` and `X-Request-Id` headers, health
+  endpoints (`/api/v1/health`, `/api/v1/health/live`, `/api/v1/health/ready`), and
+  Swagger at `/api/docs`.
+- **Authentication milestone:** NestJS auth endpoints under `/api/v1/auth` (register,
+  login, refresh, logout, logout-all, GET/PATCH me), Argon2id password hashing, HS256 access
+  JWTs, opaque rotating refresh tokens stored hashed in `sessions` with reuse detection,
+  PostgreSQL-backed `JwtAuthGuard`, server-side 13+ age gate, env validation for
+  `JWT_ACCESS_SECRET` and token lifetimes. Backend tests 68/68 pass; build, lint, and format
+  checks pass. Flutter login/register/profile-setup use the real API through
+  `HttpAuthApi`, Riverpod auth state, `flutter_secure_storage`, and GoRouter guards for
+  `/home` and `/profile-setup`; logout is in the home app bar. Email/SMS verification is
+  not implemented (SRS decision pending). `flutter analyze` is clean; `flutter test` passes
+  47 tests. No business features (profiles/discovery/messaging) yet.
+- **UI foundation milestone:** shared Flutter UI foundation is implemented under
+  `mobile/lib/core/theme/` and `mobile/lib/core/widgets/`: brand colors, light and dark
+  themes, typography with bundled Noto Sans Ethiopic fallback, buttons, text fields,
+  cards, loading indicators, empty states, bottom navigation, and page layout
+  components. `flutter analyze` passes with no issues and `flutter test` passes 26 tests.
+  No backend calls are implemented.
+- **Flutter:** Flutter 3.50.3 / Dart 3.14.3 is installed at `C:/Users/hi/flutter` on the
+  build machine (not on the system PATH). Platform folders (`android/`, `ios/`) are **not**
+  generated yet, and a device build has not been verified. To add the platform folders,
+  run `flutter create --platforms=android,ios --org com.lemonlink .` inside `mobile/`,
+  review the diff, then build with the Android SDK or Xcode.
 
 ## 8. Conventions
 
@@ -151,7 +177,8 @@ flutter build apk --debug
   infrastructure in `backend/src/infra/` and shared helpers in `backend/src/common/`.
   Modules own their tables and call exported service methods. Use parameterized SQL with
   `pg` (no ORM planned). Use DTO validation. Return stable error codes and JSON errors.
-  Read access tokens from the `Authorization` header (added later in the auth module).
+  Read access tokens from the `Authorization` header via `JwtAuthGuard` and the
+  `@CurrentUser()` decorator in `src/auth/`.
   Every response includes `X-Lemonlink-Instance`.
 - Database: snake_case plural tables, UUID keys (`gen_random_uuid()`), `timestamptz`,
   explicit foreign key delete rules, SQL migrations (planned under the backend). Follow
@@ -159,9 +186,17 @@ flutter build apk --debug
 - Kafka events carry ids, not private message bodies. Use the outbox + `processed_events`
   idempotency pattern from the design.
 - Mobile: feature folders by domain; Riverpod for state; GoRouter routes in
-  `lib/core/router/app_router.dart`; brand colors in `lib/core/theme/app_colors.dart`;
+  `lib/core/router/app_router.dart`; brand colors in `lib/core/theme/app_colors.dart` and
+  semantic colors through `context.appColors` (`lib/core/theme/app_semantic_colors.dart`);
   all visible strings through ARB files (`app_en.arb`, `app_am.arb`) with generated
   localization classes. Use theme colors, not raw hex values, in widgets.
+- Mobile UI: Flutter 3.50 deprecates `package:flutter/material.dart`; import
+  `package:material_ui/material_ui.dart` instead. Reuse the shared widgets from
+  `lib/core/widgets/` (`AppButton`, `AppTextField`, `AppCard`, `AppSpinner`,
+  `AppLinearLoader`, `AppLoadingState`, `AppEmptyState`, `AppBottomNavigation`,
+  `AppScaffold`, `AppTopBar`, `AppBrandHeader`, `AppHeadline`, `AppSectionHeader`) before
+  building new raw Material widgets. Dark mode is the primary theme; light mode must keep
+  accessible contrast. Avoid neon glow and unnecessary shadows.
 - Code formatting: backend uses Prettier (`.prettierrc`) and ESLint
   (`eslint.config.mjs`). Mobile uses `analysis_options.yaml` and `dart format`.
 

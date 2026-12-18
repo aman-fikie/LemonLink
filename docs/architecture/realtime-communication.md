@@ -1,9 +1,9 @@
 # LEMONLINK Real-time Communication
 
-Status: Phase 2 design document. None of the Socket.IO, Kafka, or WebRTC code exists yet.
-The Kafka broker and two backend instances already run in Compose; the realtime gateway is
-added in the messaging milestone, Kafka consumers in the notifications milestone, and calls
-in the calls milestone.
+Status: platform design document. The Socket.IO gateway with JWT auth, the Redis adapter,
+shared presence, and private messaging events are implemented; see
+[realtime-messaging.md](realtime-messaging.md). Kafka consumers are part of the notifications
+milestone and WebRTC calls are part of the calls milestone.
 
 ## 1. Two different channels
 

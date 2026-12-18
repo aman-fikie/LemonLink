@@ -31,6 +31,8 @@ x-backend-common: &backend-common
     timeout: 5s
     retries: 10
     start_period: 15s
+  volumes:
+    - media_uploads:/app/uploads
   networks:
     - lemonlink_net
 
@@ -47,6 +49,14 @@ x-backend-env: &backend-env
   REDIS_PASSWORD: ${REDIS_PASSWORD:-lemonlink_redis_dev}
   KAFKA_BROKERS: kafka:9092
   CORS_ORIGINS: "*"
+  MEDIA_DIR: /app/uploads
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local_dev_change_me_32_chars_minimum_secret}
+  JWT_ACCESS_TTL_SECONDS: "900"
+  JWT_REFRESH_TTL_SECONDS: "2592000"
+  STUN_HOST: coturn
+  TURN_HOST: coturn
+  TURN_PORT: "3478"
+  TURN_SECRET: ${TURN_SECRET:-lemonlink_turn_dev_secret}
 
 services:
   # ---------------------------------------------------------------------------
@@ -223,12 +233,38 @@ services:
       - "${NGINX_PORT:-8080}:80"
     volumes:
       - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - media_uploads:/var/www/media:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/api/v1/health/live || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 5s
+    networks:
+      - lemonlink_net
+
+  # ---------------------------------------------------------------------------
+  # coturn: self-hosted STUN/TURN relay for WebRTC calls.
+  # ---------------------------------------------------------------------------
+  coturn:
+    image: coturn/coturn:latest
+    container_name: lemonlink-coturn
+    restart: unless-stopped
+    command:
+      [
+        "-n",
+        "--log-file=stdout",
+        "--realm=lemonlink",
+        "--use-auth-secret",
+        "--static-auth-secret=${TURN_SECRET:-lemonlink_turn_dev_secret}",
+        "--listening-port=3478",
+        "--min-port=49160",
+        "--max-port=49200",
+      ]
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49160-49200:49160-49200/udp"
     networks:
       - lemonlink_net
 
@@ -241,3 +277,4 @@ volumes:
   pg_replica_data:
   redis_data:
   kafka_data:
+  media_uploads:

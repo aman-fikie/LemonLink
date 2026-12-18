@@ -1,8 +1,11 @@
 # LEMONLINK Database Design
 
-Status: Phase 2 design document. No domain tables exist in PostgreSQL yet. Milestone 2
-creates the first migration. The design below is the target schema for the approved
-requirements.
+Status: Phase 2 design document. Migration `backend/migrations/001_auth_foundation.sql`
+creates the `users`, `profiles`, and `sessions` tables (sections 3.1 to 3.3) used by the
+implemented authentication endpoints; see `../database/authentication-schema.md`. No other
+domain tables exist yet. Verification columns/tables are not implemented because the
+verification method is an open decision. The design below is the target schema for the
+approved requirements.
 
 ## 1. Principles
 
@@ -477,6 +480,7 @@ express "exactly two" as a simple constraint, so a service test covers it.
 | `reply_to_id` | `uuid` FK → `messages(id)` ON DELETE SET NULL | Optional |
 | `client_event_id` | `text` nullable | Idempotency for Socket.IO retries |
 | `created_at`, `edited_at`, `deleted_at` | `timestamptz` | |
+| `delivered_at`, `read_at` | `timestamptz` nullable | Added in `004_messaging.sql` for one-to-one delivery and read indicators (FR-26) |
 
 Indexes:
 

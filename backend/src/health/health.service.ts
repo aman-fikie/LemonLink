@@ -3,26 +3,16 @@ import { withTimeout } from '../common/with-timeout';
 import { DatabaseService } from '../infra/database.service';
 import { KafkaService } from '../infra/kafka.service';
 import { RedisService } from '../infra/redis.service';
+import type {
+  CheckResultDto,
+  HealthReportDto,
+  ReadinessReportDto,
+} from './dto/health.dto';
 
-export type CheckStatus = 'up' | 'down';
-
-export interface CheckResult {
-  status: CheckStatus;
-  latencyMs: number;
-  error?: string;
-}
-
-export interface HealthReport {
-  status: 'ok' | 'degraded';
-  instance: string;
-  timestamp: string;
-  uptimeSeconds: number;
-  checks: {
-    database: CheckResult;
-    redis: CheckResult;
-    kafka: CheckResult;
-  };
-}
+export type {
+  CheckResultDto as CheckResult,
+  HealthReportDto as HealthReport,
+} from './dto/health.dto';
 
 const CHECK_TIMEOUT_MS = 2500;
 
@@ -36,11 +26,14 @@ export class HealthService {
     private readonly kafka: KafkaService,
   ) {}
 
-  async check(): Promise<HealthReport> {
+  /**
+   * Full readiness report. `ok` only when PostgreSQL, Redis, and Kafka are up.
+   */
+  async check(): Promise<HealthReportDto> {
     const [database, redis, kafka] = await Promise.all([
-      this.runCheck(() => this.database.ping()),
-      this.runCheck(() => this.redis.ping()),
-      this.runCheck(() => this.kafka.ping()),
+      this.runCheck(() => this.database.ping(), 'DATABASE_UNREACHABLE'),
+      this.runCheck(() => this.redis.ping(), 'REDIS_UNREACHABLE'),
+      this.runCheck(() => this.kafka.ping(), 'KAFKA_UNREACHABLE'),
     ]);
 
     const allUp =
@@ -57,16 +50,39 @@ export class HealthService {
     };
   }
 
-  private async runCheck(action: () => Promise<void>): Promise<CheckResult> {
+  /**
+   * Service readiness: the API is ready to serve requests that need the
+   * database. Cache and event dependencies are reported by /health.
+   */
+  async readiness(): Promise<ReadinessReportDto> {
+    const database = await this.runCheck(
+      () => this.database.ping(),
+      'DATABASE_UNREACHABLE',
+    );
+
+    return {
+      status: database.status === 'up' ? 'ok' : 'not_ready',
+      instance: process.env.INSTANCE_ID ?? 'unknown',
+      timestamp: new Date().toISOString(),
+      checks: { database },
+    };
+  }
+
+  private async runCheck(
+    action: () => Promise<void>,
+    code: string,
+  ): Promise<CheckResultDto> {
     const startedAt = Date.now();
     try {
       await withTimeout(action(), CHECK_TIMEOUT_MS);
       return { status: 'up', latencyMs: Date.now() - startedAt };
-    } catch (error) {
+    } catch {
+      // Return a stable code, not the raw driver error, so hosts and
+      // credentials are not exposed. The detail stays in server logs.
       return {
         status: 'down',
         latencyMs: Date.now() - startedAt,
-        error: error instanceof Error ? error.message : String(error),
+        code,
       };
     }
   }

@@ -2,25 +2,521 @@
   "@@locale": "en",
   "appName": "LEMONLINK",
   "tagline": "Connect. Communicate. Celebrate Culture.",
+  "splashLoading": "Preparing your space...",
+  "languageToggleTooltip": "Switch language",
+  "languageEnglishShort": "EN",
+  "languageAmharicShort": "አማ",
+  "skip": "Skip",
+  "continueLabel": "Continue",
+  "onboardingBadge": "Tender Inspired · {current} of {total}",
+  "@onboardingBadge": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "onboardingTitle": "Share a Lemon, Spark a Connection",
-  "onboardingBody": "A digital handshake to express gratitude. Share a lemon and start a cultural conversation only when they accept.",
+  "onboardingBody": "Send a digital lemon to express genuine interest. A connection begins only when they accept.",
+  "onboarding2Title": "Connect with your community",
+  "onboarding2Body": "Find people you know, send a Lemon Exchange, and build trusted cultural connections.",
+  "onboarding3Title": "Share, chat, and celebrate",
+  "onboarding3Body": "Post moments and 24-hour stories, message your connections, and join communities approved by their admins.",
+  "onboardingAmharicLine": "ሎሚ መስጠት አክብሮትን ያሳያል — ተቀባይ ሲሆን ብቻ ግንኙነት ይጀምራል",
   "getStarted": "Get Started",
+  "welcomeTitle": "Welcome to LEMONLINK",
+  "welcomeSubtitle": "Share a lemon, spark a connection. Join a community built on respect and culture.",
+  "welcomeNote": "Ages 13+. Private by design.",
+  "loginEyebrow": "Welcome",
   "loginTitle": "Welcome back",
-  "loginSubtitle": "Sign in to keep your cultural connections alive.",
+  "loginSubtitle": "Sign in to check your Lemon Exchange requests and messages.",
+  "loginIdentifierHint": "selam@example.com or 251 9...",
   "emailLabel": "Email or phone number",
   "passwordLabel": "Password",
+  "passwordHint": "Enter your password",
+  "passwordCreateHint": "At least 8 characters",
   "loginButton": "Log In",
+  "loginSuccess": "Welcome back!",
+  "forgotPassword": "Forgot password?",
+  "forgotPasswordSoon": "Password reset arrives in a later milestone.",
+  "authPrivacyNote": "Private, consent-first connections for ages 13+.",
   "registerTitle": "Join LEMONLINK",
   "registerSubtitle": "Connect. Communicate. Celebrate Culture.",
   "fullNameLabel": "Full name",
+  "fullNameHint": "Abebe Bikila",
   "usernameLabel": "Username",
+  "usernameHint": "abebe_addis",
+  "emailHint": "you@example.com or 251 9...",
+  "dobLabel": "Date of birth",
+  "dobHint": "dd/mm/yyyy",
+  "registerDobHelper": "You must be 13 or older. Never shown publicly.",
+  "registerTerms": "I confirm I am 13+ and agree to LEMONLINK's Terms of Service and Privacy Policy.",
   "signUpButton": "Create Account",
   "haveAccount": "Already have an account?",
   "noAccount": "New to LEMONLINK?",
   "createAccount": "Create account",
   "comingSoon": "This feature arrives in a later milestone.",
+  "profileSetupTitle": "Set up your profile",
+  "profileSetupSubtitle": "Tell people a little about yourself. You can edit this later.",
+  "displayNameLabel": "Display name",
+  "displayNameHint": "How others see you",
+  "bioLabel": "Bio (optional)",
+  "bioHint": "Share what you love about your culture...",
+  "languagePreferenceLabel": "Preferred language",
+  "languageEnglish": "English",
+  "languageAmharic": "አማርኛ",
+  "completeSetupButton": "Complete setup",
+  "profileSetupSuccess": "Your profile is ready.",
+  "validationIdentifierRequired": "Enter your email or phone number.",
+  "validationIdentifierInvalid": "Enter a valid email or phone number.",
+  "validationPasswordRequired": "Enter your password.",
+  "validationPasswordMin": "Use at least 8 characters.",
+  "validationFullNameRequired": "Enter your full name.",
+  "validationFullNameShort": "Name must be at least 2 characters.",
+  "validationUsernameRequired": "Choose a username.",
+  "validationUsernameInvalid": "Use 3-20 letters, numbers, or underscores.",
+  "validationDobRequired": "Select your date of birth.",
+  "validationDobTooYoung": "You must be at least 13 years old.",
+  "validationAgreementRequired": "Confirm you are 13+ and accept the terms.",
+  "validationDisplayNameRequired": "Enter a display name.",
+  "validationDisplayNameShort": "Name must be at least 2 characters.",
+  "validationBioTooLong": "Keep your bio under 160 characters.",
+  "errorInvalidCredentials": "Email, phone, or password is not correct.",
+  "errorAccountExists": "An account with these details already exists. Log in or try different details.",
+  "errorAgeRestricted": "You must be at least 13 years old to use LEMONLINK.",
+  "errorWeakPassword": "That password is too common. Choose a stronger password.",
+  "errorAccountInactive": "This account is not active.",
+  "errorSessionExpired": "Your session ended. Log in again.",
+  "errorValidation": "Some details are not valid. Check them and try again.",
+  "errorNetwork": "Could not reach the server. Check your connection and try again.",
+  "errorGeneric": "Something went wrong. Try again.",
+  "logoutButton": "Log out",
+  "profileTitle": "Profile",
+  "profileLoading": "Loading your profile...",
+  "profileLoadFailed": "Could not load this profile.",
+  "profileBioEmpty": "No bio yet.",
+  "editProfileButton": "Edit profile",
+  "editProfileTitle": "Edit profile",
+  "saveChanges": "Save changes",
+  "profileUpdated": "Profile updated.",
+  "profilePhotoLabel": "Profile photo",
+  "changePhoto": "Change photo",
+  "profilePhotoHelp": "JPEG, PNG, or WebP, up to 2 MB.",
+  "profilePhotoUpdated": "Profile photo updated.",
+  "publicPosts": "Public Posts",
+  "postsComingSoon": "Posts will appear here in a later milestone.",
+  "createPostButton": "Create post",
+  "postBodyHint": "What's on your mind?",
+  "visibilityPublic": "Public",
+  "visibilityConnections": "Connections only",
+  "feedEmptyTitle": "No posts yet",
+  "feedEmptyMessage": "Posts from you and your connections will appear here.",
+  "feedLoadFailed": "Could not load the feed.",
+  "deletePostButton": "Delete post",
+  "postDeletedMessage": "Post deleted.",
+  "feedLoading": "Loading feed...",
+  "postDetailsTitle": "Post",
+  "editPostTitle": "Edit post",
+  "editPostButton": "Edit",
+  "attachImageButton": "Add photo",
+  "postMediaHelp": "JPEG, PNG, or WebP, up to 5 MB.",
+  "postCreateFailed": "Could not publish the post.",
+  "postUpdateFailed": "Could not update the post.",
+  "postDeleteFailed": "Could not delete the post.",
+  "postUpdatedMessage": "Post updated.",
+  "deletePostConfirmTitle": "Delete post?",
+  "deletePostConfirmMessage": "This post will be removed from the feed.",
+  "postNotAvailable": "This post is not available.",
+  "retryButton": "Try again",
+  "searchUsersHint": "Search by username or name",
+  "searchButton": "Search",
+  "searchPrompt": "Search by username or display name.",
+  "noSearchResults": "No users found.",
+  "myQrCode": "My QR Code",
+  "scanQrCode": "Scan QR Code",
+  "qrCodeTitle": "My QR Code",
+  "qrCodeHelp": "Let someone scan this code to view your profile.",
+  "invalidQrCode": "This QR code is not a LEMONLINK profile.",
+  "errorProfileNotFound": "This profile is not available.",
+  "errorInvalidMedia": "Choose a JPEG, PNG, or WebP image.",
+  "errorImageTooLarge": "The image must be 2 MB or smaller.",
   "homeTab": "Home",
+  "homeWelcome": "Welcome, {name}",
+  "@homeWelcome": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "discoverTab": "Discover",
   "messagesTab": "Messages",
-  "profileTab": "Profile"
+  "profileTab": "Profile",
+  "lemonTab": "Lemon",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "lemonExchangeTitle": "Lemon Exchange",
+  "exchangeIncomingTab": "Incoming",
+  "exchangeOutgoingTab": "Outgoing",
+  "exchangeConnectionsTab": "Connections",
+  "exchangeLoading": "Loading your exchanges...",
+  "exchangeLoadFailed": "Could not load your exchanges.",
+  "noIncomingExchanges": "No incoming lemons.",
+  "incomingEmptyHelp": "When someone sends you a lemon, it appears here.",
+  "noOutgoingExchanges": "No sent lemons.",
+  "outgoingEmptyHelp": "Open a profile and send a lemon to start a connection.",
+  "noConnections": "No connections yet.",
+  "noConnectionsHelp": "Send a lemon. A connection starts only when they accept.",
+  "findPeopleButton": "Find people",
+  "acceptButton": "Accept",
+  "declineButton": "Decline",
+  "cancelRequestButton": "Cancel request",
+  "removeConnectionButton": "Remove connection",
+  "removeConnectionTitle": "Remove connection?",
+  "removeConnectionBody": "You and {name} will no longer be connected. You can send a new lemon later.",
+  "@removeConnectionBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeConnectionConfirm": "Remove",
+  "cancelDialogButton": "Cancel",
+  "exchangeStatusPending": "Pending",
+  "exchangeStatusAccepted": "Accepted",
+  "exchangeStatusDeclined": "Declined",
+  "exchangeStatusCancelled": "Cancelled",
+  "sendLemonButton": "Send a Lemon",
+  "sendLemonTitle": "Send a lemon to {name}",
+  "@sendLemonTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sendLemonHelp": "A connection starts only when they accept your lemon.",
+  "sendLemonMessageHint": "Greeting (optional)",
+  "sendLemonMessagePlaceholder": "Share a kind word...",
+  "sendLemonSubmit": "Send lemon",
+  "lemonSentSuccess": "Lemon sent. A connection starts only when they accept.",
+  "exchangeAcceptedSuccess": "Lemon accepted. You are now connected.",
+  "exchangeDeclinedSuccess": "Lemon declined.",
+  "exchangeCancelledSuccess": "Request cancelled.",
+  "connectionRemovedSuccess": "Connection removed.",
+  "errorSelfExchange": "You cannot send a lemon to yourself.",
+  "errorExchangeBlocked": "A lemon cannot be sent between blocked users.",
+  "errorAlreadyConnected": "You are already connected with this user.",
+  "errorExchangeAlreadyPending": "A lemon request is already waiting between you two.",
+  "errorExchangeNotPending": "This lemon request is already closed.",
+  "errorExchangeForbidden": "You cannot do that with this lemon request.",
+  "errorExchangeNotFound": "This lemon request was not found.",
+  "errorConnectionNotFound": "This connection was not found.",
+  "errorConnectionRequired": "Private messages need an accepted connection.",
+  "errorMessagingBlocked": "Messaging is not available because of a block.",
+  "errorConversationNotFound": "This conversation is not available.",
+  "errorMessageNotFound": "This message was not found.",
+  "errorMessageForbidden": "You can delete only your own messages.",
+  "errorSelfConversation": "You cannot start a conversation with yourself.",
+  "errorUserNotFound": "This user is not available.",
+  "messagesLoading": "Loading conversations...",
+  "messagesLoadFailed": "Could not load conversations",
+  "messagesEmptyTitle": "No conversations yet",
+  "messagesEmptyMessage": "Start a private chat with one of your connections.",
+  "newMessageButton": "New message",
+  "newMessageTitle": "New message",
+  "newChatNoConnectionsTitle": "No connections yet",
+  "newChatNoConnectionsMessage": "Accept a Lemon Exchange request before you start a private chat.",
+  "newChatLoadFailed": "Could not load connections",
+  "conversationNoMessages": "No messages yet",
+  "messageDeletedPreview": "Message deleted",
+  "youPrefix": "You: ",
+  "realtimeReconnecting": "Connection lost. Reconnecting...",
+  "chatLoading": "Loading messages...",
+  "chatLoadFailed": "Could not load this chat",
+  "chatEmptyTitle": "Say hello",
+  "chatEmptyMessage": "Send the first message to start the conversation.",
+  "messageDeleted": "This message was deleted.",
+  "messageHint": "Type a message...",
+  "sendMessageButton": "Send",
+  "loadOlderMessages": "Loading older messages...",
+  "deleteMessageTitle": "Delete this message?",
+  "deleteMessageConfirm": "The message will show as deleted for both people.",
+  "deleteMessageButton": "Delete",
+  "sendMessageFailed": "Could not send the message. Try again.",
+  "deleteMessageFailed": "Could not delete the message. Try again.",
+  "messageStatusSent": "Sent",
+  "messageStatusDelivered": "Delivered",
+  "messageStatusRead": "Read",
+  "onlineStatus": "Online",
+  "offlineStatus": "Offline",
+  "directMessagesTab": "Direct",
+  "groupsTab": "Groups",
+  "newGroupButton": "New group",
+  "newGroupTitle": "New group",
+  "groupTitleLabel": "Group name",
+  "groupTitleHint": "e.g. Weekend Coffee Crew",
+  "groupTitleRequired": "Enter a group name.",
+  "groupSelectMembers": "Select connections",
+  "groupSelectAtLeastOne": "Select at least one connection.",
+  "groupCreateButton": "Create group",
+  "groupCreating": "Creating...",
+  "groupCreatedSuccess": "Group created.",
+  "groupsLoading": "Loading groups...",
+  "groupsLoadFailed": "Could not load groups",
+  "groupsEmptyTitle": "No groups yet",
+  "groupsEmptyMessage": "Create a group with your connections.",
+  "memberCount": "{count} members",
+  "@memberCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupDetailsTitle": "Group details",
+  "groupDetailsLoadFailed": "Could not load this group",
+  "groupMembersTitle": "Members",
+  "groupRoleOwner": "Owner",
+  "groupRoleAdmin": "Admin",
+  "groupRoleMember": "Member",
+  "groupAddMembersButton": "Add members",
+  "groupAddMembersTitle": "Add connections",
+  "groupNoEligibleConnectionsTitle": "No connections to add",
+  "groupNoEligibleConnectionsMessage": "All of your connections are already in this group.",
+  "groupAddButton": "Add",
+  "groupMembersAddedSuccess": "Members added.",
+  "groupEditTitleButton": "Edit name",
+  "groupSaveButton": "Save",
+  "groupTitleUpdatedSuccess": "Group name updated.",
+  "groupMakeAdmin": "Make admin",
+  "groupMakeMember": "Make member",
+  "groupRemoveMember": "Remove from group",
+  "groupRemoveMemberTitle": "Remove member?",
+  "groupRemoveMemberConfirm": "They will lose access to this group and its messages.",
+  "groupRemoveButton": "Remove",
+  "groupMemberRemovedSuccess": "Member removed.",
+  "groupRoleUpdatedSuccess": "Role updated.",
+  "groupLeaveButton": "Leave group",
+  "groupLeaveTitle": "Leave group?",
+  "groupLeaveConfirm": "You will lose access to new messages in this group.",
+  "groupLeaveSuccess": "You left the group.",
+  "groupOwnerCannotLeave": "The owner cannot leave yet. Ownership transfer is not available.",
+  "groupRemovedFromGroup": "You are no longer a member of this group.",
+  "errorGroupNotFound": "This group is not available.",
+  "errorGroupForbidden": "You do not have permission to do that in this group.",
+  "errorGroupMemberNotFound": "This member was not found in the group.",
+  "errorGroupOwnerCannotLeave": "The group owner cannot leave yet.",
+  "incomingAudioCall": "Incoming audio call",
+  "incomingVideoCall": "Incoming video call",
+  "endCallButton": "End call",
+  "muteButton": "Mute",
+  "cameraButton": "Camera",
+  "storiesTitle": "Stories",
+  "yourStoryLabel": "Your story",
+  "addStoryButton": "Add story",
+  "createStoryTitle": "Create story",
+  "storyCaptionHint": "Add a caption...",
+  "storyMediaHelp": "JPEG, PNG, or WebP, up to 5 MB.",
+  "attachStoryImageButton": "Add photo",
+  "publishStoryButton": "Share story",
+  "storyCreateFailed": "Could not publish the story.",
+  "storyDeleteFailed": "Could not delete the story.",
+  "deleteStoryButton": "Delete story",
+  "deleteStoryConfirmTitle": "Delete story?",
+  "deleteStoryConfirmMessage": "This story will be removed for everyone.",
+  "storyNotAvailable": "This story is not available.",
+  "storyExpiresIn": "Shared for 24 hours, then removed automatically.",
+  "storyLoading": "Loading stories...",
+  "storiesLoadFailed": "Could not load stories.",
+  "previousStory": "Previous story",
+  "nextStory": "Next story",
+  "communitiesTitle": "Communities",
+  "communitiesSubtitle": "Find a community and request to join",
+  "communitiesSearchHint": "Search communities",
+  "communitiesEmptyTitle": "No communities found",
+  "communitiesEmptyMessage": "Create a community or try another search.",
+  "communitiesLoading": "Loading communities...",
+  "communitiesLoadFailed": "Could not load communities.",
+  "newCommunityButton": "New community",
+  "createCommunityTitle": "Create community",
+  "communityNameLabel": "Name",
+  "communityNameHint": "For example, Addis Coffee Lovers",
+  "communityDescriptionLabel": "Description",
+  "communityDescriptionHint": "What is this community about?",
+  "communityCategoryLabel": "Category",
+  "communityCategoryHint": "For example, Culture",
+  "createCommunitySubmit": "Create community",
+  "communityCreateFailed": "Could not create the community.",
+  "communityDetailsTitle": "Community details",
+  "communityDetailsLoadFailed": "Could not load this community.",
+  "communityJoinButton": "Request to join",
+  "communityJoinPending": "Your join request is pending approval.",
+  "communityJoinRejected": "Your join request was rejected. You can request again.",
+  "communityJoinRequestedSuccess": "Join request sent.",
+  "communityJoinRequestFailed": "Could not send the join request.",
+  "communityLeaveButton": "Leave community",
+  "communityLeaveTitle": "Leave community?",
+  "communityLeaveConfirm": "You will lose access to member-only content in this community.",
+  "communityLeaveSuccess": "You left the community.",
+  "communityOwnerCannotLeave": "The owner cannot leave yet. Ownership transfer is not available.",
+  "communityRoleOwner": "Owner",
+  "communityRoleAdmin": "Admin",
+  "communityRoleMember": "Member",
+  "communityMembersTitle": "Members",
+  "communityMemberOnlyTitle": "Members only",
+  "communityMemberOnlyLocked": "Only approved members can see the member list and member-only content.",
+  "communityJoinRequestsTitle": "Join requests",
+  "communityNoJoinRequests": "No pending join requests.",
+  "communityApproveButton": "Approve",
+  "communityRejectButton": "Reject",
+  "communityRequestApprovedSuccess": "Request approved.",
+  "communityRequestRejectedSuccess": "Request rejected.",
+  "communityRequestActionFailed": "Could not update the request.",
+  "communityMakeAdmin": "Make admin",
+  "communityMakeMember": "Make member",
+  "communityRemoveMember": "Remove from community",
+  "communityRemoveMemberTitle": "Remove member?",
+  "communityRemoveMemberConfirm": "They will lose access to member-only content.",
+  "communityRemoveButton": "Remove",
+  "communityMemberRemovedSuccess": "Member removed.",
+  "communityRoleUpdatedSuccess": "Role updated.",
+  "errorCommunityNotFound": "This community is not available.",
+  "errorCommunityForbidden": "You do not have permission to do that in this community.",
+  "errorCommunityMemberNotFound": "This member was not found in the community.",
+  "errorCommunityRequestNotFound": "This join request was not found.",
+  "errorCommunityMembershipRequired": "Only approved members can access this content.",
+  "errorCommunityAlreadyMember": "You are already a member of this community.",
+  "errorCommunityRequestPending": "You already have a pending request for this community.",
+  "errorCommunityRequestNotPending": "This request has already been reviewed.",
+  "errorCommunityNameTaken": "This community name is already used.",
+  "errorCommunityOwnerCannotLeave": "The community owner cannot leave yet.",
+  "notificationsTitle": "Notifications",
+  "notificationsMarkAllRead": "Mark all read",
+  "notificationsEmptyTitle": "No notifications yet",
+  "notificationsEmptyMessage": "New activity will appear here.",
+  "notificationsLoading": "Loading notifications...",
+  "notificationsLoadFailed": "Could not load notifications.",
+  "notificationsLoadMore": "Load more",
+  "notificationsUnreadLabel": "{count} unread",
+  "@notificationsUnreadLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "notificationsUnreadSemantic": "Unread notification",
+  "notificationsSomeone": "Someone",
+  "notificationGeneric": "You have a new notification.",
+  "notificationExchangeRequested": "{name} sent you a Lemon Exchange request.",
+  "@notificationExchangeRequested": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationExchangeAccepted": "{name} accepted your Lemon Exchange request.",
+  "@notificationExchangeAccepted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationExchangeDeclined": "{name} declined your Lemon Exchange request.",
+  "@notificationExchangeDeclined": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationExchangeCancelled": "{name} cancelled the Lemon Exchange request.",
+  "@notificationExchangeCancelled": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationMessageReceived": "{name} sent you a message.",
+  "@notificationMessageReceived": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationGroupAdded": "{name} added you to a group.",
+  "@notificationGroupAdded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationGroupRemoved": "{name} removed you from a group.",
+  "@notificationGroupRemoved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationMissedCall": "Missed call from {name}.",
+  "@notificationMissedCall": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationPostCreated": "{name} shared a new post.",
+  "@notificationPostCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationStoryCreated": "{name} shared a new story.",
+  "@notificationStoryCreated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationCommunityRequested": "{name} asked to join your community.",
+  "@notificationCommunityRequested": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationCommunityApproved": "{name} approved your request to join a community.",
+  "@notificationCommunityApproved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "notificationCommunityRejected": "{name} declined your request to join a community.",
+  "@notificationCommunityRejected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "errorNotificationNotFound": "This notification was not found.",
+  "errorDeviceNotFound": "This push device was not found."
 }

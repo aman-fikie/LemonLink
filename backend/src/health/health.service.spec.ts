@@ -30,19 +30,22 @@ describe('HealthService', () => {
     expect(report.checks.database.status).toBe('up');
     expect(report.checks.redis.status).toBe('up');
     expect(report.checks.kafka.status).toBe('up');
-    expect(report.checks.database.error).toBeUndefined();
+    expect(report.checks.database.code).toBeUndefined();
   });
 
   it('reports degraded when PostgreSQL is down', async () => {
     const report = await buildService({
-      database: () => Promise.reject(new Error('connection refused')),
+      database: () =>
+        Promise.reject(new Error('connection refused to 10.0.0.5:5432')),
     }).check();
 
     expect(report.status).toBe('degraded');
     expect(report.checks.database).toMatchObject({
       status: 'down',
-      error: 'connection refused',
+      code: 'DATABASE_UNREACHABLE',
     });
+    // The raw driver error is not returned to clients.
+    expect(JSON.stringify(report)).not.toContain('10.0.0.5');
     expect(report.checks.redis.status).toBe('up');
     expect(report.checks.kafka.status).toBe('up');
   });
@@ -53,7 +56,10 @@ describe('HealthService', () => {
     }).check();
 
     expect(report.status).toBe('degraded');
-    expect(report.checks.redis.status).toBe('down');
+    expect(report.checks.redis).toMatchObject({
+      status: 'down',
+      code: 'REDIS_UNREACHABLE',
+    });
     expect(report.checks.database.status).toBe('up');
   });
 
@@ -65,7 +71,7 @@ describe('HealthService', () => {
     expect(report.status).toBe('degraded');
     expect(report.checks.kafka).toMatchObject({
       status: 'down',
-      error: 'broker not available',
+      code: 'KAFKA_UNREACHABLE',
     });
   });
 
@@ -82,5 +88,24 @@ describe('HealthService', () => {
         process.env.INSTANCE_ID = previous;
       }
     }
+  });
+
+  it('reports ready when PostgreSQL is up', async () => {
+    const report = await buildService().readiness();
+
+    expect(report.status).toBe('ok');
+    expect(report.checks.database.status).toBe('up');
+  });
+
+  it('reports not_ready when PostgreSQL is down', async () => {
+    const report = await buildService({
+      database: () => Promise.reject(new Error('connection refused')),
+    }).readiness();
+
+    expect(report.status).toBe('not_ready');
+    expect(report.checks.database).toMatchObject({
+      status: 'down',
+      code: 'DATABASE_UNREACHABLE',
+    });
   });
 });

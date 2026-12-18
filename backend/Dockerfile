@@ -15,7 +15,12 @@ WORKDIR /app
 
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY migrations ./migrations
 COPY package.json ./
+
+# The shared media volume is mounted at /app/uploads. Create it here and hand
+# ownership to the runtime user so uploads can be written without running as root.
+RUN mkdir -p /app/uploads && chown -R node:node /app/uploads
 
 USER node
 EXPOSE 3000

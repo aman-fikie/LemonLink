@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// LEMONLINK brand palette from the approved Stitch design system.
 abstract final class AppColors {

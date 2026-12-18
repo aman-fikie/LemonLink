@@ -3,7 +3,57 @@
 Each milestone is verified before the next one starts. A milestone is **done** only when its
 checks pass and the result is reported.
 
-## M1 — Foundation and infrastructure (current)
+## Authentication and account management (current, awaiting review)
+
+**Scope (done)**
+- NestJS `auth` module: `POST /api/v1/auth/register`, `/auth/login`, `/auth/refresh`,
+  `/auth/logout`, `/auth/logout-all`, `GET /auth/me`, `PATCH /auth/me`.
+- Argon2id password hashing; HS256 access JWTs; opaque rotating refresh tokens hashed in
+  `sessions` with reuse detection and session-family revocation; PostgreSQL-backed
+  `JwtAuthGuard` so logout works across instances.
+- Server-side 13+ age gate, strict DTO validation, generic account-enumeration-safe errors,
+  and `JWT_ACCESS_SECRET`/TTL environment validation.
+- Flutter: real API client (`HttpAuthApi`), secure token storage, Riverpod auth state with
+  session restore and one refresh retry, GoRouter protection for `/home` and
+  `/profile-setup`, login/register/profile-setup/logout wired. Mock auth and mock
+  verification screen removed; verification is not in the flow.
+- Docs: `docs/api/authentication.md`, `docs/architecture/authentication-security.md`,
+  `docs/database/authentication-schema.md`.
+
+**Not in scope / open decisions**
+- Email/SMS verification, password reset, auth rate limiting, MFA, session listing,
+  account deletion. Phone/email are stored unverified until a channel is approved.
+- Profiles, discovery, Lemon Exchange, messaging, and later milestones.
+
+**Verification**
+- Backend: `npm test` 68/68, build, lint, format pass; live checks on two built instances
+  against Compose PostgreSQL passed.
+- Flutter: `flutter analyze` clean, `flutter test` 47/47 with a fake API. Not visually
+  checked on a device/browser and not run against the live server from the app.
+
+## Backend foundation and PostgreSQL integration (done, approved)
+
+**Scope (done)**
+- Environment validation, PostgreSQL pool and numbered SQL migrations
+  (`backend/migrations/001_auth_foundation.sql`).
+- Global validation pipe, centralized error filter with stable codes, request logging with
+  request ids, CORS, URI API versioning (`/api/v1`).
+- Health endpoints: `/api/v1/health`, `/api/v1/health/live`, `/api/v1/health/ready`.
+- Swagger/OpenAPI at `/api/docs`.
+- Jest tests for startup, health, database connectivity/failure, config validation,
+  migrations, validation, errors, and Swagger.
+- Docs: `docs/api/backend-foundation.md`, `docs/database/postgresql-setup.md`,
+  `docs/architecture/backend-configuration.md`.
+
+**Not in scope (by design)**
+- Registration, login, tokens, verification methods, user management endpoints.
+
+**Verification**
+- `npm test` 47/47 pass, `npm run build`, `npm run lint`, `npm run format:check` pass.
+- Migration applied to the live Compose PostgreSQL; health, readiness, swagger, and
+  database-down checks run against the built app.
+
+## M1 — Foundation and infrastructure (done, runtime checks pending)
 
 **Scope**
 - Repository layout, architecture and milestone documentation.
