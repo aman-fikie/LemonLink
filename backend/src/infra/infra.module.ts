@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { RateLimitService } from '../common/rate-limit.service';
 import { DatabaseService } from './database.service';
 import { KafkaService } from './kafka.service';
 import { RedisService } from './redis.service';
@@ -9,7 +10,7 @@ import { RedisService } from './redis.service';
  */
 @Global()
 @Module({
-  providers: [DatabaseService, RedisService, KafkaService],
-  exports: [DatabaseService, RedisService, KafkaService],
+  providers: [DatabaseService, RedisService, KafkaService, RateLimitService],
+  exports: [DatabaseService, RedisService, KafkaService, RateLimitService],
 })
 export class InfraModule {}

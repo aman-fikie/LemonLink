@@ -32,7 +32,8 @@ export class StoriesRepository {
   ): Promise<ActiveUserRecord | null> {
     const result = await runQuery<ActiveUserRecord>(
       client,
-      `SELECT u.id, u.username, p.display_name, p.avatar_url
+      `SELECT u.id, u.username, p.display_name, p.avatar_url,
+              to_char(u.date_of_birth, 'YYYY-MM-DD') AS date_of_birth
        FROM users u
        JOIN profiles p ON p.user_id = u.id
        WHERE u.id = $1 AND u.status = 'active'
@@ -162,6 +163,38 @@ export class StoriesRepository {
       [storyId, authorId],
     );
     return result.rows.length > 0;
+  }
+
+  async findStoryForModeration(
+    client: DbClient,
+    storyId: string,
+  ): Promise<StoryRecord | null> {
+    const result = await runQuery<StoryRecord>(
+      client,
+      `SELECT id, author_id, caption, media_url, visibility,
+              created_at, expires_at, deleted_at
+       FROM stories
+       WHERE id = $1
+       LIMIT 1`,
+      [storyId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async softDeleteByModerator(
+    client: DbClient,
+    storyId: string,
+  ): Promise<StoryRecord | null> {
+    const result = await runQuery<StoryRecord>(
+      client,
+      `UPDATE stories
+       SET deleted_at = now()
+       WHERE id = $1 AND deleted_at IS NULL
+       RETURNING id, author_id, caption, media_url, visibility,
+                 created_at, expires_at, deleted_at`,
+      [storyId],
+    );
+    return result.rows[0] ?? null;
   }
 
   async listExpiredStories(limit: number): Promise<StoryRecord[]> {

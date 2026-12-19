@@ -215,6 +215,7 @@ docker exec lemonlink-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server lo
 | Health (all dependencies) | http://localhost:8080/api/v1/health |
 | Liveness | http://localhost:8080/api/v1/health/live |
 | Readiness (database) | http://localhost:8080/api/v1/health/ready |
+| Replication health and lag | http://localhost:8080/api/v1/health/replication |
 | Auth endpoints | http://localhost:8080/api/v1/auth |
 | Swagger UI (direct API) | http://localhost:3000/api/docs |
 | PostgreSQL primary | localhost:5432 |
@@ -222,9 +223,10 @@ docker exec lemonlink-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server lo
 | Redis | localhost:6379 |
 | Kafka (external listener) | localhost:9094 |
 
-Runtime verification of the full stack was **not completed** before Phase 3. The Compose
-configuration is validated, but treat infrastructure runtime checks as pending until
-`scripts/verify-infra.sh` passes.
+`scripts/verify-infra.sh` checks health, load balancing, streaming replication and lag,
+replica recovery and WAL streaming, Redis, Kafka, the replication health endpoint, and
+primary/replica row-count consistency. Manual failover and replica rebuild commands are in
+[docs/database/postgresql-setup.md](docs/database/postgresql-setup.md#8-streaming-replication-monitoring-failover-and-recovery). Automatic failover is not implemented.
 
 ### 5. Backend local development (optional, without Docker for the API)
 
@@ -366,7 +368,7 @@ On Windows, run them with `bash scripts/<name>.sh` from Git Bash.
 | Authentication backend (register, login, refresh rotation, logout, logout-all, me, account update, age gate, JWT guard) | Done in the authentication milestone | `npm test` 68/68; build/lint/format pass; live checks against Compose PostgreSQL on two instances (register, duplicate 409, underage 400, login errors, tokens, refresh rotation/reuse, across-instance auth and logout, Argon2id hash stored) passed; Docker backend images not rebuilt |
 | Docker Compose configuration | Reorganized under `infrastructure/` | `docker compose ... config --quiet` passes |
 | Git repository | Initialized | `git status`, secret scan |
-| Infrastructure runtime checks | Pending (Milestone 1) | Not run after the folder move; run `scripts/verify-infra.sh` |
+| Infrastructure runtime checks | Done (PostgreSQL replication/Docker infrastructure milestone) | `scripts/verify-infra.sh` passes; streaming lag, replica recovery, restart persistence, and manual failover/restore verified |
 | Shared UI foundation (themes, typography, reusable widgets) | Done in the UI foundation milestone | `flutter analyze` no issues; `flutter test` 26/26 pass at that milestone |
 | Auth UI screens (splash, onboarding, welcome, login, register, profile setup, home logout) | Wired to the real API with Riverpod, secure token storage, and GoRouter guards | `flutter analyze` no issues; `flutter test` 47/47 pass with a fake API; not visually checked on a device or browser and not run against a live server from the app |
 | Flutter/Dart project | Scaffold and shared UI foundation exist; Android/iOS platform folders and device builds unverified | `flutter analyze` and `flutter test` pass; `flutter build` not run (no platform folders / Android SDK) |

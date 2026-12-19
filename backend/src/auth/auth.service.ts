@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
 import {
   ageBandFor,
   calculateAge,
@@ -269,6 +270,30 @@ export class AuthService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Suspend an active account and revoke all sessions immediately, so REST,
+   * Socket.IO, and every backend instance reject the user at once.
+   */
+  async suspendAccount(
+    userId: string,
+  ): Promise<{ userId: string; suspended: boolean }> {
+    return this.repository.suspendUser(userId);
+  }
+
+  /** Same as [suspendAccount] inside a caller-owned moderation transaction. */
+  async suspendAccountInTransaction(
+    client: PoolClient,
+    userId: string,
+  ): Promise<{ userId: string; suspended: boolean }> {
+    return this.repository.suspendUserInTransaction(client, userId);
+  }
+
+  async findAccountStatus(
+    userId: string,
+  ): Promise<'active' | 'suspended' | 'deleted' | null> {
+    return this.repository.findUserStatus(userId);
   }
 
   /**

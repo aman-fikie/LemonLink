@@ -115,6 +115,15 @@ export type RealtimeBusEvent =
       type: 'notification.new';
       userId: string;
       notification: NotificationDto;
+    }
+  | {
+      type: 'user.blocked';
+      blockerId: string;
+      blockedId: string;
+    }
+  | {
+      type: 'user.suspended';
+      userId: string;
     };
 
 @Injectable()

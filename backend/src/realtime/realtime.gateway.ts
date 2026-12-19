@@ -12,6 +12,7 @@ import {
 import type { Subscription } from 'rxjs';
 import type { Server, Socket } from 'socket.io';
 import { AuthService } from '../auth/auth.service';
+import { RateLimitService } from '../common/rate-limit.service';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CallsService } from '../calls/calls.service';
 import { ConnectionsService } from '../connections/connections.service';
@@ -77,6 +78,7 @@ export class RealtimeGateway
     private readonly calls: CallsService,
     private readonly presence: PresenceService,
     private readonly bus: RealtimeBus,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   afterInit(server: Server): void {
@@ -91,6 +93,12 @@ export class RealtimeGateway
           return;
         }
         const result = await this.authService.authenticateSocketToken(token);
+        const address = socket.handshake.address ?? 'unknown';
+        await this.rateLimit.enforce(
+          `rl:socket:${result.user.id}:${address}`,
+          20,
+          60,
+        );
         socket.data.user = result.user;
         socket.data.expiresAt = result.expiresAt;
         next();
@@ -324,7 +332,7 @@ export class RealtimeGateway
           400,
         );
       }
-      const call = await this.calls.getCall(user.id, callId);
+      const call = await this.calls.assertSignalingAllowed(user.id, callId);
       const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
       this.server.to(`user:${otherId}`).emit('call:offer', {
         callId,
@@ -352,7 +360,7 @@ export class RealtimeGateway
           400,
         );
       }
-      const call = await this.calls.getCall(user.id, callId);
+      const call = await this.calls.assertSignalingAllowed(user.id, callId);
       const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
       this.server.to(`user:${otherId}`).emit('call:answer', {
         callId,
@@ -380,7 +388,7 @@ export class RealtimeGateway
           400,
         );
       }
-      const call = await this.calls.getCall(user.id, callId);
+      const call = await this.calls.assertSignalingAllowed(user.id, callId);
       const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
       this.server.to(`user:${otherId}`).emit('call:ice-candidate', {
         callId,
@@ -613,6 +621,39 @@ export class RealtimeGateway
         }
         break;
       }
+      case 'user.blocked': {
+        this.server
+          .to(`user:${event.blockerId}`)
+          .emit('block:updated', { userId: event.blockedId, blocked: true });
+        break;
+      }
+      case 'user.suspended': {
+        void this.disconnectUser(event.userId);
+        break;
+      }
+    }
+  }
+
+  /** Suspended accounts lose every live socket on every backend instance. */
+  private async disconnectUser(userId: string): Promise<void> {
+    try {
+      const room = this.server.in(`user:${userId}`);
+      const sockets = await room.fetchSockets();
+      for (const socket of sockets) {
+        for (const joined of socket.rooms) {
+          if (joined !== socket.id) {
+            socket.leave(joined);
+          }
+        }
+        socket.emit('auth:suspended');
+        socket.disconnect(true);
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Socket disconnect failed for ${userId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     }
   }
 

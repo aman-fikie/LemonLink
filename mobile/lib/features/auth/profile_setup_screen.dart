@@ -170,12 +170,20 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                       ChoiceChip(
                         label: Text(l10n.languageEnglish),
                         selected: _localeCode == 'en',
-                        onSelected: (_) => setState(() => _localeCode = 'en'),
+                        onSelected: (_) {
+                          setState(() => _localeCode = 'en');
+                          ref.read(localeProvider.notifier).state =
+                              const Locale('en');
+                        },
                       ),
                       ChoiceChip(
                         label: Text(l10n.languageAmharic),
                         selected: _localeCode == 'am',
-                        onSelected: (_) => setState(() => _localeCode = 'am'),
+                        onSelected: (_) {
+                          setState(() => _localeCode = 'am');
+                          ref.read(localeProvider.notifier).state =
+                              const Locale('am');
+                        },
                       ),
                     ],
                   ),

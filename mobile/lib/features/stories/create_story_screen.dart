@@ -26,6 +26,42 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
   bool _uploading = false;
 
   @override
+  void initState() {
+    super.initState();
+    if (ref.read(authControllerProvider).user?.ageBand == '13-17') {
+      _visibility = 'connections';
+    }
+  }
+
+  Future<void> _selectVisibility(String value) async {
+    final l10n = AppLocalizations.of(context);
+    final isMinor =
+        ref.read(authControllerProvider).user?.ageBand == '13-17';
+    if (value == 'public' && isMinor) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(l10n.minorPublicWarningTitle),
+          content: Text(l10n.minorPublicWarningBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.minorPublicWarningCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.minorPublicWarningConfirm),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    if (!mounted) return;
+    setState(() => _visibility = value);
+  }
+
+  @override
   void dispose() {
     _captionController.dispose();
     super.dispose();
@@ -47,8 +83,12 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
   }
 
   Future<void> _submit() async {
+    final l10n = AppLocalizations.of(context);
     final caption = _captionController.text.trim();
     if (caption.isEmpty && _imageBytes == null && _uploadedMediaUrl == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.storyContentRequired)));
       return;
     }
 
@@ -56,20 +96,18 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
     if (mediaUrl == null && _imageBytes != null) {
       setState(() => _uploading = true);
       try {
-        mediaUrl = await ref
-            .read(authControllerProvider.notifier)
-            .withAccessToken(
-              (token) => ref.read(storiesApiProvider).uploadMedia(
-                    token,
-                    _imageBytes!,
-                    _imageFilename ?? 'story.jpg',
-                  ),
-            );
+        mediaUrl =
+            await ref.read(authControllerProvider.notifier).withAccessToken(
+                  (token) => ref.read(storiesApiProvider).uploadMedia(
+                        token,
+                        _imageBytes!,
+                        _imageFilename ?? 'story.jpg',
+                      ),
+                );
         _uploadedMediaUrl = mediaUrl;
       } catch (_) {
         if (mounted) {
           setState(() => _uploading = false);
-          final l10n = AppLocalizations.of(context);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(l10n.storyCreateFailed)),
           );
@@ -89,7 +127,6 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
     if (error == null) {
       context.pop();
     } else {
-      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.storyCreateFailed)),
       );
@@ -163,7 +200,7 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
             ],
             selected: {_visibility},
             onSelectionChanged: (value) {
-              setState(() => _visibility = value.first);
+              _selectVisibility(value.first);
             },
           ),
           const SizedBox(height: 12),

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { DbClient } from '../common/database-client';
 import { decodeCursor, encodeCursor } from '../common/pagination';
+import { RateLimitService } from '../common/rate-limit.service';
 import { ConnectionsService } from '../connections/connections.service';
 import { pairKey } from '../connections/connections.types';
 import { OutboxService } from '../events/outbox.service';
@@ -49,10 +50,12 @@ export class LemonExchangeService {
     private readonly database: DatabaseService,
     private readonly outbox: OutboxService,
     private readonly feedCache: FeedCacheService,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   /** FR-17: send a digital lemon. Does not create a connection. */
   async send(senderId: string, dto: SendLemonDto): Promise<LemonExchangeDto> {
+    await this.rateLimit.enforce(`rl:exchange:${senderId}`, 30, 3600);
     if (dto.recipientId === senderId) {
       throw new BadRequestException({
         code: 'SELF_EXCHANGE_NOT_ALLOWED',
@@ -360,6 +363,32 @@ export class LemonExchangeService {
       nextCursor:
         hasMore && last ? encodeCursor(last.created_at, last.id) : null,
     };
+  }
+
+  /**
+   * Full blocking: cancel pending exchanges between two users inside the
+   * caller's transaction and record one exchange.cancelled event per row.
+   */
+  async cancelPendingBetweenInTransaction(
+    client: DbClient,
+    a: string,
+    b: string,
+  ): Promise<ExchangeRecord[]> {
+    const cancelled = await this.repository.cancelPendingBetween(client, a, b);
+    for (const exchange of cancelled) {
+      await this.outbox.record(client, {
+        eventType: 'exchange.cancelled',
+        key: exchange.id,
+        producer: 'lemon-exchange',
+        payload: {
+          exchangeId: exchange.id,
+          senderId: exchange.sender_id,
+          recipientId: exchange.recipient_id,
+          reason: 'blocked',
+        },
+      });
+    }
+    return cancelled;
   }
 
   private normalizeMessage(value: string | undefined): string | null {

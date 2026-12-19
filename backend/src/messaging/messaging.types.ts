@@ -65,6 +65,7 @@ export interface ActiveUserRecord {
   username: string;
   display_name: string;
   avatar_url: string | null;
+  date_of_birth?: string | null;
 }
 
 /** Active member row joined with the member's public card. */

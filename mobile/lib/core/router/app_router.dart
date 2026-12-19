@@ -26,6 +26,11 @@ import '../../features/feed/create_post_screen.dart';
 import '../../features/feed/edit_post_screen.dart';
 import '../../features/feed/post_details_screen.dart';
 import '../../features/messaging/group_details_screen.dart';
+import '../../features/moderation/blocked_users_screen.dart';
+import '../../features/moderation/moderation_screen.dart';
+import '../../features/moderation/my_reports_screen.dart';
+import '../../features/moderation/report_screen.dart';
+import '../../features/settings/settings_screen.dart';
 import '../../features/stories/create_story_screen.dart';
 import '../../features/stories/story_viewer_screen.dart';
 import '../../features/splash/splash_screen.dart';
@@ -35,6 +40,7 @@ const Set<String> protectedRoutes = {
   '/home',
   '/profile-setup',
   '/profile/edit',
+  '/settings',
   '/discover/qr',
   '/discover/scan',
   '/exchange',
@@ -50,7 +56,11 @@ bool isProtectedLocation(String location) =>
     location.startsWith('/communities') ||
     location.startsWith('/notifications') ||
     location.startsWith('/posts/') ||
-    location.startsWith('/stories/');
+    location.startsWith('/stories/') ||
+    location.startsWith('/report/') ||
+    location.startsWith('/blocked-users') ||
+    location.startsWith('/reports') ||
+    location.startsWith('/moderation');
 
 /// Application routes with GoRouter redirects driven by the real auth state.
 ///
@@ -102,9 +112,38 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const EditProfileScreen(),
       ),
       GoRoute(
+        path: '/settings',
+        builder: (context, state) => const SettingsScreen(),
+      ),
+      GoRoute(
         path: '/profile/:username',
         builder: (context, state) => PublicProfileScreen(
           username: state.pathParameters['username'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/report/:targetType/:targetId',
+        builder: (context, state) => ReportScreen(
+          targetType: state.pathParameters['targetType'] ?? '',
+          targetId: state.pathParameters['targetId'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/blocked-users',
+        builder: (context, state) => const BlockedUsersScreen(),
+      ),
+      GoRoute(
+        path: '/reports/mine',
+        builder: (context, state) => const MyReportsScreen(),
+      ),
+      GoRoute(
+        path: '/moderation',
+        builder: (context, state) => const ModerationScreen(),
+      ),
+      GoRoute(
+        path: '/moderation/reports/:id',
+        builder: (context, state) => ModerationReportScreen(
+          reportId: state.pathParameters['id'] ?? '',
         ),
       ),
       GoRoute(

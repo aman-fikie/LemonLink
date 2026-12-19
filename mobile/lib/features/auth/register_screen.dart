@@ -44,12 +44,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     super.dispose();
   }
 
-  String _formatDate(DateTime date) {
-    final day = date.day.toString().padLeft(2, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    return '$day/$month/${date.year}';
-  }
-
   String _formatIsoDate(DateTime date) {
     final month = date.month.toString().padLeft(2, '0');
     final day = date.day.toString().padLeft(2, '0');
@@ -70,9 +64,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (picked == null || !mounted) {
       return;
     }
+    final formatted =
+        MaterialLocalizations.of(context).formatCompactDate(picked);
     setState(() {
       _birthDate = picked;
-      _dobController.text = _formatDate(picked);
+      _dobController.text = formatted;
     });
     _formKey.currentState?.validate();
   }

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { DbClient } from '../common/database-client';
 import { decodeCursor, encodeCursor } from '../common/pagination';
+import { RateLimitService } from '../common/rate-limit.service';
 import { ConnectionsService } from '../connections/connections.service';
 import { pairKey } from '../connections/connections.types';
 import { OutboxService } from '../events/outbox.service';
@@ -58,6 +59,7 @@ export class MessagingService {
     private readonly outbox: OutboxService,
     private readonly presence: PresenceService,
     private readonly bus: RealtimeBus,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   /** FR-23/FR-24: open or retrieve the direct conversation with a connection. */
@@ -170,6 +172,16 @@ export class MessagingService {
     conversationId: string,
     dto: SendMessageDto,
   ): Promise<MessageDto> {
+    await this.rateLimit.enforce(
+      `rl:messages:${userId}:${conversationId}:sec`,
+      10,
+      1,
+    );
+    await this.rateLimit.enforce(
+      `rl:messages:${userId}:${conversationId}:min`,
+      120,
+      60,
+    );
     const body = dto.body.trim();
     if (body.length === 0 || body.length > 4000) {
       throw new BadRequestException({
@@ -648,6 +660,80 @@ export class MessagingService {
       });
     }
     return dto;
+  }
+
+  /**
+   * Platform moderator removal through the moderation path. Keeps the
+   * tombstone, records the audit event, and notifies participants.
+   * Returns the original sender id, or null when the message is missing or
+   * already deleted.
+   */
+  async removeMessageAsModerator(messageId: string): Promise<string | null> {
+    const result = await this.database.withTransaction(async (client) => {
+      const message = await this.repository.lockMessage(client, messageId);
+      if (!message || message.deleted_at) {
+        return null;
+      }
+      const deleted = await this.repository.markMessageDeleted(
+        client,
+        message.id,
+      );
+      if (!deleted) {
+        return null;
+      }
+      const conversation = await this.repository.findConversationById(
+        client,
+        message.conversation_id,
+      );
+      const isGroup = conversation?.type === 'group';
+      let recipientId: string | null = null;
+      let memberIds: string[] | null = null;
+      if (isGroup) {
+        memberIds = await this.repository.findActiveMemberIds(
+          client,
+          message.conversation_id,
+        );
+      } else {
+        const other = await this.repository.findOtherActiveMember(
+          client,
+          message.conversation_id,
+          message.sender_id,
+        );
+        recipientId = other?.user_id ?? null;
+      }
+      await this.outbox.record(client, {
+        eventType: 'message.deleted',
+        key: message.conversation_id,
+        producer: 'messaging',
+        payload: {
+          messageId: message.id,
+          conversationId: message.conversation_id,
+          senderId: message.sender_id,
+          recipientId,
+          moderated: true,
+          ...(isGroup ? { conversationType: 'group' } : {}),
+        },
+      });
+      return {
+        messageId: message.id,
+        conversationId: message.conversation_id,
+        senderId: message.sender_id,
+        recipientId,
+        memberIds,
+      };
+    });
+    if (!result) {
+      return null;
+    }
+    this.bus.publish({
+      type: 'message.deleted',
+      conversationId: result.conversationId,
+      messageId: result.messageId,
+      senderId: result.senderId,
+      recipientId: result.recipientId,
+      memberIds: result.memberIds ?? undefined,
+    });
+    return result.senderId;
   }
 
   /** Gateway helper: validate that the user may join the conversation room. */

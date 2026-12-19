@@ -4,6 +4,9 @@ export const CALL_EVENTS_TOPIC = 'call.events';
 /** Kafka topic for connection, block, and Lemon Exchange events. */
 export const CONNECTION_EVENTS_TOPIC = 'connection.events';
 
+/** Kafka topic for report and moderation action events. */
+export const MODERATION_EVENTS_TOPIC = 'moderation.events';
+
 /** Kafka topic for messaging and group events. */
 export const MESSAGING_EVENTS_TOPIC = 'messaging.events';
 
@@ -18,6 +21,8 @@ export const CONNECTION_EVENT_TYPES = [
   'exchange.cancelled',
   'connection.created',
   'connection.removed',
+  'user.blocked',
+  'user.unblocked',
 ] as const;
 
 export type ConnectionEventType = (typeof CONNECTION_EVENT_TYPES)[number];
@@ -57,6 +62,14 @@ export const COMMUNITY_EVENT_TYPES = [
 
 export type CommunityEventType = (typeof COMMUNITY_EVENT_TYPES)[number];
 
+/** Event types produced on the moderation events topic. */
+export const MODERATION_EVENT_TYPES = [
+  'report.created',
+  'moderation.action_taken',
+] as const;
+
+export type ModerationEventType = (typeof MODERATION_EVENT_TYPES)[number];
+
 /** Event types produced on the call events topic. */
 export const CALL_EVENT_TYPES = [
   'call.initiated',
@@ -72,7 +85,8 @@ export type DomainEventType =
   | MessagingEventType
   | CallEventType
   | ContentEventType
-  | CommunityEventType;
+  | CommunityEventType
+  | ModerationEventType;
 
 export const EVENT_TOPIC_BY_TYPE: Record<DomainEventType, string> = {
   'exchange.requested': CONNECTION_EVENTS_TOPIC,
@@ -81,6 +95,8 @@ export const EVENT_TOPIC_BY_TYPE: Record<DomainEventType, string> = {
   'exchange.cancelled': CONNECTION_EVENTS_TOPIC,
   'connection.created': CONNECTION_EVENTS_TOPIC,
   'connection.removed': CONNECTION_EVENTS_TOPIC,
+  'user.blocked': CONNECTION_EVENTS_TOPIC,
+  'user.unblocked': CONNECTION_EVENTS_TOPIC,
   'message.created': MESSAGING_EVENTS_TOPIC,
   'message.deleted': MESSAGING_EVENTS_TOPIC,
   'group.created': MESSAGING_EVENTS_TOPIC,
@@ -99,6 +115,8 @@ export const EVENT_TOPIC_BY_TYPE: Record<DomainEventType, string> = {
   'community.membership_requested': COMMUNITY_EVENTS_TOPIC,
   'community.membership_approved': COMMUNITY_EVENTS_TOPIC,
   'community.membership_rejected': COMMUNITY_EVENTS_TOPIC,
+  'report.created': MODERATION_EVENTS_TOPIC,
+  'moderation.action_taken': MODERATION_EVENTS_TOPIC,
 };
 
 export const EVENT_PRODUCERS = [
@@ -110,6 +128,7 @@ export const EVENT_PRODUCERS = [
   'posts',
   'stories',
   'communities',
+  'moderation',
 ] as const;
 
 export type EventProducer = (typeof EVENT_PRODUCERS)[number];

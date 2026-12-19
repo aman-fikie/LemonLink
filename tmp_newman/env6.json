@@ -1,0 +1,10 @@
+{
+  "name": "env6",
+  "values": [
+    {
+      "key": "tok",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJlZTQwZWRjMC1mZTU4LTQ0YmYtYmEwNC0xMWFmNGJmNjRhMzAiLCJzaWQiOiJhZjc5NDYwNy1iNWFkLTRjMDMtYWI4OC01MWM0OGZjY2U5ZmIiLCJyb2xlIjoidXNlciIsImlhdCI6MTc5NzcxMDQxNiwiZXhwIjoxNzk3NzExMzE2fQ.bPiIwxJsI6op9XEEtQ4hZ1SZud3fzMcVLiQEGl4qVTo",
+      "enabled": true
+    }
+  ]
+}

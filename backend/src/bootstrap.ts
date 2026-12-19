@@ -35,6 +35,25 @@ export function configureApp(app: INestApplication): void {
 
   app.useGlobalFilters(new ApiExceptionFilter());
 
+  // Security headers for API and Swagger responses. HSTS is added by the TLS
+  // terminator in a real deployment.
+  app.use(
+    (
+      _req: unknown,
+      res: { setHeader(name: string, value: string): void },
+      next: () => void,
+    ) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
+      );
+      next();
+    },
+  );
+
   const rawOrigins = config.get<string>('CORS_ORIGINS') ?? '*';
   app.enableCors({
     origin:

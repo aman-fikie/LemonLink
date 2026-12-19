@@ -4,7 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { defaultVisibilityForDateOfBirth } from '../auth/age.util';
 import { DatabaseService } from '../infra/database.service';
+import { RateLimitService } from '../common/rate-limit.service';
 import { MediaService } from '../media/media.service';
 import { OutboxService } from '../events/outbox.service';
 import {
@@ -49,13 +51,12 @@ export class StoriesService {
     private readonly outbox: OutboxService,
     private readonly media: MediaService,
     private readonly cache: StoryCacheService,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   async createStory(userId: string, dto: CreateStoryDto): Promise<StoryDto> {
     const caption = (dto.caption ?? '').trim();
     const mediaUrl = this.normalizeMediaUrl(dto.mediaUrl);
-    const visibility = dto.visibility ?? 'public';
-
     if (caption.length > STORY_CAPTION_MAX_LENGTH) {
       throw this.validationError('Story caption is too long');
     }
@@ -68,6 +69,8 @@ export class StoriesService {
       if (!author) {
         throw this.userNotFound();
       }
+      const visibility =
+        dto.visibility ?? defaultVisibilityForDateOfBirth(author.date_of_birth);
 
       const created = await this.repository.insertStory(client, {
         authorId: userId,
@@ -162,10 +165,52 @@ export class StoriesService {
     await this.invalidateForAuthors([userId]);
   }
 
+  /**
+   * Platform moderator removal through the moderation path. Soft-deletes any
+   * non-deleted story, records the audit event, and deletes managed media.
+   * Returns the author id, or null when the story is missing or already gone.
+   */
+  async removeStoryAsModerator(storyId: string): Promise<string | null> {
+    const removed = await this.database.withTransaction(async (client) => {
+      const existing = await this.repository.findStoryForModeration(
+        client,
+        storyId,
+      );
+      if (!existing || existing.deleted_at) {
+        return null;
+      }
+      const deleted = await this.repository.softDeleteByModerator(
+        client,
+        storyId,
+      );
+      if (!deleted) {
+        return null;
+      }
+      await this.outbox.record(client, {
+        eventType: 'story.deleted',
+        key: storyId,
+        producer: 'stories',
+        payload: {
+          storyId,
+          authorId: deleted.author_id,
+          moderated: true,
+        },
+      });
+      return deleted;
+    });
+    if (!removed) {
+      return null;
+    }
+    await this.media.deleteStoryMedia(removed.media_url);
+    await this.invalidateForAuthors([removed.author_id]);
+    return removed.author_id;
+  }
+
   async uploadMedia(
     userId: string,
     file: Express.Multer.File | undefined,
   ): Promise<string> {
+    await this.rateLimit.enforce(`rl:media:${userId}`, 30, 3600);
     const author = await this.repository.findActiveUser(
       this.database.getPool(),
       userId,

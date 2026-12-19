@@ -76,25 +76,42 @@ class _CommunitiesScreenState extends ConsumerState<CommunitiesScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: AppTextField(
-                    controller: _searchController,
-                    label: l10n.communitiesSearchHint,
-                    hintText: l10n.communitiesSearchHint,
-                    prefixIcon: Icons.search_rounded,
-                    textInputAction: TextInputAction.search,
-                    onFieldSubmitted: (_) => _submitSearch(),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                AppButton(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final field = AppTextField(
+                  controller: _searchController,
+                  label: l10n.communitiesSearchHint,
+                  hintText: l10n.communitiesSearchHint,
+                  prefixIcon: Icons.search_rounded,
+                  textInputAction: TextInputAction.search,
+                  onFieldSubmitted: (_) => _submitSearch(),
+                );
+                final button = AppButton(
                   label: l10n.searchButton,
                   isExpanded: false,
                   onPressed: _submitSearch,
-                ),
-              ],
+                );
+                if (constraints.maxWidth < 360) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      field,
+                      const SizedBox(height: 8),
+                      AppButton(
+                        label: l10n.searchButton,
+                        onPressed: _submitSearch,
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: field),
+                    const SizedBox(width: 12),
+                    button,
+                  ],
+                );
+              },
             ),
           ),
           Expanded(child: _buildBody(l10n, state)),

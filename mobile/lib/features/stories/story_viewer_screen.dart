@@ -7,6 +7,8 @@ import '../../core/theme/app_semantic_colors.dart';
 import '../../core/widgets/widgets.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../auth/application/auth_controller.dart';
+import '../moderation/application/moderation_models.dart';
+import '../moderation/moderation_actions.dart';
 import '../profile/widgets/profile_content.dart';
 import 'application/stories_controller.dart';
 import 'application/stories_models.dart';
@@ -172,6 +174,43 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                     )
                   : const Icon(Icons.delete_outline_rounded),
             ),
+          PopupMenuButton<String>(
+            tooltip: l10n.moderationReportTitle,
+            onSelected: (value) async {
+              if (value == 'report') {
+                openReportScreen(
+                  context,
+                  targetType: ReportTargetType.story,
+                  targetId: story.id,
+                );
+              } else if (value == 'block') {
+                final blocked = await confirmBlockUser(
+                  context,
+                  ref,
+                  userId: group.author.id,
+                  displayName: group.author.displayName,
+                );
+                if (blocked && context.mounted) {
+                  if (context.canPop()) {
+                    context.pop();
+                  } else {
+                    context.go('/home');
+                  }
+                }
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'report',
+                child: Text(l10n.moderationReportStoryAction),
+              ),
+              if (!isOwner)
+                PopupMenuItem(
+                  value: 'block',
+                  child: Text(l10n.moderationBlockAuthorAction),
+                ),
+            ],
+          ),
         ],
       ),
       body: Column(

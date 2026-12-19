@@ -57,8 +57,40 @@ Implemented endpoints:
 | GET | `/api/v1/notifications/unread-count` | Unread notification count (Bearer token) |
 | POST | `/api/v1/notifications/:id/read` | Mark one notification read (Bearer token) |
 | POST | `/api/v1/notifications/read-all` | Mark all notifications read (Bearer token) |
-| POST | `/api/v1/notifications/devices` | Register a push endpoint (Bearer token) |
-| DELETE | `/api/v1/notifications/devices/:id` | Remove a push endpoint (Bearer token) |
+| POST | `/api/v1/devices` | Register a push endpoint (Bearer token) |
+| DELETE | `/api/v1/devices/:id` | Remove a push endpoint (Bearer token) |
+| POST | `/api/v1/posts` | Create a post (Bearer token) |
+| GET | `/api/v1/posts` | List posts (Bearer token) |
+| GET | `/api/v1/feed` | Personalized feed (Bearer token) |
+| GET | `/api/v1/posts/:id` | Get one post (Bearer token) |
+| PATCH | `/api/v1/posts/:id` | Update own post (Bearer token) |
+| DELETE | `/api/v1/posts/:id` | Delete own post (Bearer token) |
+| POST | `/api/v1/posts/media` | Upload post media (Bearer token) |
+| POST | `/api/v1/blocks` | Block a user (Bearer token) |
+| GET | `/api/v1/blocks` | List blocked users (Bearer token) |
+| DELETE | `/api/v1/blocks/:userId` | Unblock a user (Bearer token) |
+| POST | `/api/v1/reports` | Report a user or content (Bearer token) |
+| GET | `/api/v1/reports` | List my reports (Bearer token) |
+| GET | `/api/v1/reports/:id` | Get one of my reports (Bearer token) |
+| GET | `/api/v1/moderation/reports` | List reports (moderator, Bearer token) |
+| GET | `/api/v1/moderation/reports/:id` | Get a report (moderator, Bearer token) |
+| PATCH | `/api/v1/moderation/reports/:id` | Update report status (moderator, Bearer token) |
+| POST | `/api/v1/groups` | Create a group (Bearer token) |
+| GET | `/api/v1/groups` | List groups (Bearer token) |
+| GET | `/api/v1/groups/:id` | Group details (Bearer token) |
+| PATCH | `/api/v1/groups/:id` | Update group (owner/admin, Bearer token) |
+| POST | `/api/v1/groups/:id/members` | Add group member (Bearer token) |
+| DELETE | `/api/v1/groups/:id/members/:userId` | Remove group member (Bearer token) |
+| PATCH | `/api/v1/groups/:id/members/:userId/role` | Change member role (owner/admin, Bearer token) |
+| POST | `/api/v1/calls` | Initiate a call (Bearer token) |
+| GET | `/api/v1/calls/turn-credentials` | TURN credentials (Bearer token) |
+| GET | `/api/v1/calls/:id` | Get call (Bearer token) |
+| POST | `/api/v1/calls/:id/accept` | Accept call (Bearer token) |
+| POST | `/api/v1/calls/:id/decline` | Decline call (Bearer token) |
+| POST | `/api/v1/calls/:id/cancel` | Cancel call (Bearer token) |
+| POST | `/api/v1/calls/:id/end` | End call (Bearer token) |
+| POST | `/api/v1/calls/:id/failed` | Mark call failed (Bearer token) |
+| GET | `/api/v1/health/replication` | Replication status (Bearer token/monitoring) |
 
 - Foundation details, response examples, error format, and conventions:
   [backend-foundation.md](backend-foundation.md)
@@ -73,9 +105,15 @@ Implemented endpoints:
 Not implemented yet:
 
 - Email/SMS verification and password reset (open SRS/security decisions).
-- Rate limiting on auth endpoints.
-- Postman collection.
-- Group messaging, message media, typing indicators, and socket rate limiting.
+- Typing indicators and message media (planned).
+- Automatic PostgreSQL failover (manual failover only).
+
+Implemented in this release but still requires production hardening:
+
+- Redis-backed rate limiting on auth, messaging, uploads, reports, and Socket.IO handshakes.
+- Security headers in NestJS and Nginx; configurable CORS.
+- PostgreSQL backup and restore verification scripts (replication is not a backup).
+- Postman collection: `docs/api/lemonlink.postman_collection.json` with environment `docs/api/lemonlink.postman_environment.json`.
 - Profile details: [profiles.md](profiles.md)
 - User discovery details: [user-discovery.md](user-discovery.md)
 - Lemon Exchange and connections details: [lemon-exchange.md](lemon-exchange.md)

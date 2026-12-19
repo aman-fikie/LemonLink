@@ -39,7 +39,7 @@ x-backend-common: &backend-common
 x-backend-env: &backend-env
   NODE_ENV: production
   PORT: "3000"
-  DB_HOST: postgres-primary
+  DB_HOST: ${POSTGRES_PRIMARY_HOST:-postgres-primary}
   DB_PORT: "5432"
   DB_USER: ${POSTGRES_USER:-lemonlink}
   DB_PASSWORD: ${POSTGRES_PASSWORD:-lemonlink_dev}
@@ -48,7 +48,7 @@ x-backend-env: &backend-env
   REDIS_PORT: "6379"
   REDIS_PASSWORD: ${REDIS_PASSWORD:-lemonlink_redis_dev}
   KAFKA_BROKERS: kafka:9092
-  CORS_ORIGINS: "*"
+  CORS_ORIGINS: "${CORS_ORIGINS:-*}"
   MEDIA_DIR: /app/uploads
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local_dev_change_me_32_chars_minimum_secret}
   JWT_ACCESS_TTL_SECONDS: "900"
@@ -125,10 +125,13 @@ services:
     ports:
       - "5433:5432"
     healthcheck:
+      # Readiness only. Streaming and recovery state are monitored by
+      # GET /api/v1/health/replication and scripts/verify-infra.sh, so a
+      # promoted replica still reports healthy during a manual failover.
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-lemonlink} -d ${POSTGRES_DB:-lemonlink} && psql -U ${POSTGRES_USER:-lemonlink} -d ${POSTGRES_DB:-lemonlink} -tAc 'SELECT pg_is_in_recovery()' | grep -q t",
+          "pg_isready -U ${POSTGRES_USER:-lemonlink} -d ${POSTGRES_DB:-lemonlink}",
         ]
       interval: 5s
       timeout: 3s

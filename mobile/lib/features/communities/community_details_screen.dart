@@ -5,10 +5,14 @@ import 'package:go_router/go_router.dart';
 import '../../core/widgets/widgets.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../auth/application/auth_controller.dart';
+import '../moderation/application/moderation_models.dart';
+import '../moderation/moderation_actions.dart';
 import '../profile/widgets/profile_content.dart';
 import 'application/community_controller.dart';
 import 'application/community_error_text.dart';
 import 'application/community_models.dart';
+
+enum _CommunityMenuAction { report, block }
 
 class CommunityDetailsScreen extends ConsumerStatefulWidget {
   const CommunityDetailsScreen({super.key, required this.communityId});
@@ -310,9 +314,60 @@ class _CommunityDetailsScreenState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final community = _community;
+    final currentUserId = ref.watch(authControllerProvider).user?.id ?? '';
 
     return AppScaffold(
-      appBar: AppBar(title: Text(l10n.communityDetailsTitle)),
+      appBar: AppBar(
+        title: Text(l10n.communityDetailsTitle),
+        actions: [
+          if (community != null)
+            PopupMenuButton<_CommunityMenuAction>(
+              tooltip: l10n.moderationReportTitle,
+              onSelected: (value) async {
+                if (value == _CommunityMenuAction.report) {
+                  openReportScreen(
+                    context,
+                    targetType: ReportTargetType.community,
+                    targetId: community.id,
+                  );
+                } else if (value == _CommunityMenuAction.block) {
+                  CommunityMember? owner;
+                  for (final member in community.members ?? const []) {
+                    if (member.id == community.ownerId) {
+                      owner = member;
+                      break;
+                    }
+                  }
+                  final blocked = await confirmBlockUser(
+                    context,
+                    ref,
+                    userId: community.ownerId,
+                    displayName: owner?.displayName ?? community.name,
+                  );
+                  if (blocked && context.mounted) {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go('/home');
+                    }
+                  }
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: _CommunityMenuAction.report,
+                  child: Text(l10n.moderationReportCommunityAction),
+                ),
+                if (community.ownerId.isNotEmpty &&
+                    community.ownerId != currentUserId)
+                  PopupMenuItem(
+                    value: _CommunityMenuAction.block,
+                    child: Text(l10n.moderationBlockOwnerAction),
+                  ),
+              ],
+            ),
+        ],
+      ),
       body: _loading
           ? AppLoadingState(message: l10n.communitiesLoading)
           : _error != null

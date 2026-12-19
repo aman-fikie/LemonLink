@@ -23,6 +23,7 @@ const BATCH_SIZE = 50;
 export class OutboxPublisherService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutboxPublisherService.name);
   private producer?: Producer;
+  private producerConnected = false;
   private timer?: NodeJS.Timeout;
   private running = false;
 
@@ -47,8 +48,28 @@ export class OutboxPublisherService implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+    await this.resetProducer();
+  }
+
+  private async getProducer(): Promise<Producer> {
+    if (!this.producer) {
+      this.producer = this.kafka.kafkaClient().producer({
+        allowAutoTopicCreation: true,
+        idempotent: false,
+      });
+      this.producerConnected = false;
+    }
+    if (!this.producerConnected) {
+      await this.producer.connect();
+      this.producerConnected = true;
+    }
+    return this.producer;
+  }
+
+  private async resetProducer(): Promise<void> {
     const producer = this.producer;
     this.producer = undefined;
+    this.producerConnected = false;
     if (producer) {
       try {
         await producer.disconnect();
@@ -56,16 +77,6 @@ export class OutboxPublisherService implements OnModuleInit, OnModuleDestroy {
         // The producer may never have connected.
       }
     }
-  }
-
-  private getProducer(): Producer {
-    if (!this.producer) {
-      this.producer = this.kafka.kafkaClient().producer({
-        allowAutoTopicCreation: true,
-        idempotent: false,
-      });
-    }
-    return this.producer;
   }
 
   /** Publish one batch of unpublished outbox rows. Returns rows published. */
@@ -82,7 +93,8 @@ export class OutboxPublisherService implements OnModuleInit, OnModuleDestroy {
         let published = 0;
         for (const row of rows) {
           try {
-            await this.getProducer().send({
+            const producer = await this.getProducer();
+            await producer.send({
               topic: row.topic,
               messages: [
                 {
@@ -101,15 +113,9 @@ export class OutboxPublisherService implements OnModuleInit, OnModuleDestroy {
               }): ${error instanceof Error ? error.message : String(error)}`,
             );
             // Reset the producer so the next poll reconnects after an outage.
-            const producer = this.producer;
-            this.producer = undefined;
-            if (producer) {
-              try {
-                await producer.disconnect();
-              } catch {
-                // Ignore disconnect errors.
-              }
-            }
+            // Remaining rows stay unpublished and are retried next poll.
+            await this.resetProducer();
+            break;
           }
         }
         return published;

@@ -1,4 +1,9 @@
-import { ageBandFor, calculateAge, parseIsoDate } from './age.util';
+import {
+  ageBandFor,
+  calculateAge,
+  defaultVisibilityForDateOfBirth,
+  parseIsoDate,
+} from './age.util';
 
 describe('age utilities', () => {
   it('parses strict ISO dates and rejects invalid calendar dates', () => {
@@ -23,5 +28,17 @@ describe('age utilities', () => {
       '13-17',
     );
     expect(ageBandFor(new Date('2008-12-16T00:00:00.000Z'), today)).toBe('18+');
+  });
+
+  it('defaults younger teens and missing dates to connections visibility', () => {
+    const today = new Date('2026-12-19T00:00:00.000Z');
+    expect(defaultVisibilityForDateOfBirth('2012-05-01', today)).toBe(
+      'connections',
+    );
+    expect(defaultVisibilityForDateOfBirth('1990-05-01', today)).toBe('public');
+    expect(defaultVisibilityForDateOfBirth(null, today)).toBe('connections');
+    expect(defaultVisibilityForDateOfBirth('not-a-date', today)).toBe(
+      'connections',
+    );
   });
 });

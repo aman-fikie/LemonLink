@@ -48,26 +48,39 @@ class _DiscoverPeopleScreenState extends ConsumerState<DiscoverPeopleScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: AppTextField(
-                  controller: _controller,
-                  focusNode: _focusNode,
-                  label: l10n.searchUsersHint,
-                  hintText: l10n.searchUsersHint,
-                  prefixIcon: Icons.search_rounded,
-                  textInputAction: TextInputAction.search,
-                  onFieldSubmitted: (_) => _submit(),
-                ),
-              ),
-              const SizedBox(width: 12),
-              AppButton(
-                label: l10n.searchButton,
-                isExpanded: false,
-                onPressed: _submit,
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final field = AppTextField(
+                controller: _controller,
+                focusNode: _focusNode,
+                label: l10n.searchUsersHint,
+                hintText: l10n.searchUsersHint,
+                prefixIcon: Icons.search_rounded,
+                textInputAction: TextInputAction.search,
+                onFieldSubmitted: (_) => _submit(),
+              );
+              if (constraints.maxWidth < 360) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    field,
+                    const SizedBox(height: 8),
+                    AppButton(label: l10n.searchButton, onPressed: _submit),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: field),
+                  const SizedBox(width: 12),
+                  AppButton(
+                    label: l10n.searchButton,
+                    isExpanded: false,
+                    onPressed: _submit,
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 12),
           Row(

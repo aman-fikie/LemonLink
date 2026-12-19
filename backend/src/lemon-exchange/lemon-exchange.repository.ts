@@ -159,6 +159,30 @@ export class LemonExchangeRepository {
     return result.rows[0] ?? null;
   }
 
+  /**
+   * Full blocking: cancel every pending exchange between two users, in either
+   * direction, and return the rows that changed.
+   */
+  async cancelPendingBetween(
+    client: DbClient,
+    a: string,
+    b: string,
+  ): Promise<ExchangeRecord[]> {
+    const result = await runQuery<ExchangeRecord>(
+      client,
+      `UPDATE lemon_exchanges
+       SET status = 'cancelled', responded_at = now()
+       WHERE status = 'pending'
+         AND (
+           (sender_id = $1 AND recipient_id = $2)
+           OR (sender_id = $2 AND recipient_id = $1)
+         )
+       RETURNING ${EXCHANGE_COLUMNS}`,
+      [a, b],
+    );
+    return result.rows;
+  }
+
   /** Move a pending exchange to a terminal status exactly once. */
   async markTerminal(
     client: DbClient,

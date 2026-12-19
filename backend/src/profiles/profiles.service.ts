@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { RateLimitService } from '../common/rate-limit.service';
 import { MediaService } from '../media/media.service';
 import type {
   CreateProfileDto,
@@ -29,6 +30,7 @@ export class ProfilesService {
   constructor(
     private readonly repository: ProfilesRepository,
     private readonly media: MediaService,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   /**
@@ -99,6 +101,7 @@ export class ProfilesService {
         message: 'avatar file is required',
       });
     }
+    await this.rateLimit.enforce(`rl:media:${userId}`, 30, 3600);
 
     const existing = await this.repository.findOwnProfile(userId);
     if (!existing) {

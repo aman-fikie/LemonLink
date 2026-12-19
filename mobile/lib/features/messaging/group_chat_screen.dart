@@ -8,6 +8,8 @@ import '../../core/theme/app_semantic_colors.dart';
 import '../../core/widgets/widgets.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../auth/application/auth_controller.dart';
+import '../moderation/application/moderation_models.dart';
+import '../moderation/moderation_actions.dart';
 import '../profile/widgets/profile_content.dart';
 import 'application/group_controller.dart';
 import 'application/messaging_models.dart';
@@ -312,9 +314,15 @@ class _GroupChatScreenState extends ConsumerState<GroupChatScreen> {
               message: message,
               isMine: isMine,
               senderName: isMine ? null : message.sender.displayName,
-              onLongPress: isMine && !message.deleted
-                  ? () => _confirmDelete(message)
-                  : null,
+              onLongPress: message.deleted
+                  ? null
+                  : isMine
+                      ? () => _confirmDelete(message)
+                      : () => openReportScreen(
+                            context,
+                            targetType: ReportTargetType.message,
+                            targetId: message.id,
+                          ),
             );
           },
         );

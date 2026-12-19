@@ -43,3 +43,21 @@ export function ageBandFor(dateOfBirth: Date, today: Date): '13-17' | '18+' {
 export function isAdult(dateOfBirth: Date, today: Date): boolean {
   return calculateAge(dateOfBirth, today) >= 18;
 }
+
+/**
+ * Safe default visibility for new posts and stories. Younger teens (13-17)
+ * and accounts with missing or invalid date of birth default to connections.
+ */
+export function defaultVisibilityForDateOfBirth(
+  dateOfBirth: string | null | undefined,
+  today: Date = new Date(),
+): 'public' | 'connections' {
+  if (!dateOfBirth) {
+    return 'connections';
+  }
+  const birth = parseIsoDate(dateOfBirth);
+  if (!birth) {
+    return 'connections';
+  }
+  return isAdult(birth, today) ? 'public' : 'connections';
+}

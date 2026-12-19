@@ -1,8 +1,9 @@
 # LEMONLINK Scaling Strategy
 
-Status: Phase 2 design document. Milestone 1 has two backend instances behind Nginx and a
-streaming replica in Compose. The mechanisms below are the plan for later milestones. They
-are not implemented or production-ready yet.
+Status: implemented in the local Docker Compose stack and verified with scripts. Two
+backend instances run behind Nginx with Redis shared state, Kafka outbox processing, and a
+PostgreSQL streaming replica. Failover is manual and scripted; automatic failover is not
+implemented. This remains a single-host development/demo stack.
 
 ## 1. Horizontal scaling of the NestJS API
 
@@ -184,9 +185,15 @@ container starts.
 
 ### 2.6 Backups
 
-Replication is not a backup. A deleted row is replicated too. A later milestone should add
-`pg_dump` on a schedule to a separate volume or host directory and a restore test. This is
-listed as an open item.
+Replication is not a backup. A deleted row is replicated too. The repository now includes:
+
+- `scripts/backup-postgres.sh`: creates a custom-format `pg_dump` backup of the primary.
+- `scripts/verify-backup-restore.sh`: restores the latest dump into a temporary database and
+  compares row counts for users, profiles, sessions, posts, stories, messages, and notifications.
+
+Backups are written under `backups/` (git-ignored). Schedule `backup-postgres.sh` outside
+the application process and copy dumps off the host. Automatic scheduling and off-site storage
+remain release-hardening work.
 
 ## 3. Redis
 

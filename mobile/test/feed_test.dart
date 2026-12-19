@@ -42,7 +42,19 @@ const _user = AuthUser(
   email: 'selam@example.com',
 );
 
+const _minorUser = AuthUser(
+  id: 'user-hana',
+  username: 'hana',
+  displayName: 'Hana Bekele',
+  email: 'hana@example.com',
+  ageBand: '13-17',
+);
+
 class TestAuthApi implements AuthApi {
+  TestAuthApi([this.user = _user]);
+
+  final AuthUser user;
+
   @override
   Future<AuthSession> login({
     required String identifier,
@@ -68,7 +80,7 @@ class TestAuthApi implements AuthApi {
   Future<void> logout(String accessToken) async {}
 
   @override
-  Future<AuthUser> getMe(String accessToken) async => _user;
+  Future<AuthUser> getMe(String accessToken) async => user;
 
   @override
   Future<AuthUser> updateMe(
@@ -77,11 +89,14 @@ class TestAuthApi implements AuthApi {
     String? bio,
     String? locale,
   }) async =>
-      _user;
+      user;
 
-  AuthSession _session() => const AuthSession(
-        user: _user,
-        tokens: AuthTokens(accessToken: 'access-1', refreshToken: 'refresh-1'),
+  AuthSession _session() => AuthSession(
+        user: user,
+        tokens: const AuthTokens(
+          accessToken: 'access-1',
+          refreshToken: 'refresh-1',
+        ),
       );
 }
 
@@ -263,10 +278,11 @@ class FakeFeedApi implements FeedApi {
 Widget _app({
   required FakeFeedApi feedApi,
   bool signedIn = true,
+  AuthUser user = _user,
 }) {
   return ProviderScope(
     overrides: [
-      authApiProvider.overrideWithValue(TestAuthApi()),
+      authApiProvider.overrideWithValue(TestAuthApi(user)),
       tokenStoreProvider.overrideWithValue(
         TestTokenStore(
           signedIn
@@ -367,6 +383,35 @@ void main() {
       expect(api.lastCreateVisibility, 'connections');
       expect(find.text('New Ethiopian dish'), findsOneWidget);
       expect(find.text('Existing post'), findsOneWidget);
+    });
+
+    testWidgets('defaults younger-teen posts to connections and warns before public', (
+      tester,
+    ) async {
+      _setPhoneViewport(tester);
+      final api = FakeFeedApi(posts: []);
+
+      await tester.pumpWidget(_app(feedApi: api, user: _minorUser));
+      await _openHome(tester);
+
+      await tester.tap(find.text('Create post').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Safe default');
+      await tester.tap(find.widgetWithText(TextButton, 'Create post'));
+      await tester.pumpAndSettle();
+      expect(api.lastCreateVisibility, 'connections');
+
+      await tester.tap(find.text('Create post').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, 'Public choice');
+      await tester.tap(find.text('Public').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Share with everyone?'), findsOneWidget);
+      await tester.tap(find.text('Share publicly'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Create post'));
+      await tester.pumpAndSettle();
+      expect(api.lastCreateVisibility, 'public');
     });
 
     testWidgets('opens post details and deletes an own post', (tester) async {

@@ -84,6 +84,12 @@ describe('Application bootstrap and HTTP foundation', () => {
       });
       expect(response.headers['x-lemonlink-instance']).toBe('test-instance');
       expect(typeof response.headers['x-request-id']).toBe('string');
+      expect(response.headers['x-content-type-options']).toBe('nosniff');
+      expect(response.headers['x-frame-options']).toBe('DENY');
+      expect(response.headers['referrer-policy']).toBe('no-referrer');
+      expect(response.headers['content-security-policy']).toContain(
+        "frame-ancestors 'none'",
+      );
     });
 
     it('echoes a supplied request id', async () => {

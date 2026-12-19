@@ -323,6 +323,48 @@ export class AuthRepository {
     return { sessionId, user: row };
   }
 
+  /** Suspend an active account and revoke every session in one transaction. */
+  async suspendUser(
+    userId: string,
+  ): Promise<{ userId: string; suspended: boolean }> {
+    return this.database.withTransaction((client) =>
+      this.suspendUserInTransaction(client, userId),
+    );
+  }
+
+  /** Same as [suspendUser] inside a caller-owned transaction. */
+  async suspendUserInTransaction(
+    client: PoolClient,
+    userId: string,
+  ): Promise<{ userId: string; suspended: boolean }> {
+    const updated = await client.query<{ id: string }>(
+      `UPDATE users
+       SET status = 'suspended', updated_at = now()
+       WHERE id = $1 AND status = 'active'
+       RETURNING id`,
+      [userId],
+    );
+    if ((updated.rowCount ?? 0) === 0) {
+      return { userId, suspended: false };
+    }
+    await client.query(
+      `UPDATE sessions
+       SET revoked_at = now()
+       WHERE user_id = $1 AND revoked_at IS NULL`,
+      [userId],
+    );
+    return { userId, suspended: true };
+  }
+
+  async findUserStatus(
+    userId: string,
+  ): Promise<'active' | 'suspended' | 'deleted' | null> {
+    const result = await this.pool.query<{
+      status: 'active' | 'suspended' | 'deleted';
+    }>(`SELECT status FROM users WHERE id = $1`, [userId]);
+    return result.rows[0]?.status ?? null;
+  }
+
   async updateAccount(
     userId: string,
     patch: {

@@ -8,8 +8,11 @@ import '../../core/theme/app_semantic_colors.dart';
 import '../../core/widgets/widgets.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../auth/application/auth_controller.dart';
+import '../moderation/application/moderation_models.dart';
+import '../moderation/moderation_actions.dart';
 import '../profile/widgets/profile_content.dart';
 import 'application/calls_controller.dart';
+import 'application/calls_error_text.dart';
 import 'application/messaging_controller.dart';
 import 'application/messaging_error_text.dart';
 import 'application/messaging_format.dart';
@@ -37,9 +40,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _scrollController.addListener(_onScroll);
     Future<void>.microtask(() {
       if (mounted) {
-        ref
-            .read(chatControllerProvider(widget.conversationId).notifier)
-            .load();
+        ref.read(chatControllerProvider(widget.conversationId).notifier).load();
       }
     });
   }
@@ -83,8 +84,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
     final controller = ref.read(callControllerProvider.notifier);
     await controller.startCall(calleeId: otherId, video: video);
-    final callId = ref.read(callControllerProvider).call?.id;
-    if (callId != null && mounted) {
+    if (!mounted) {
+      return;
+    }
+    final callState = ref.read(callControllerProvider);
+    if (callState.phase == CallPhase.failed) {
+      final l10n = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(callErrorMessage(l10n, callState.error)),
+          ),
+        );
+      return;
+    }
+    final callId = callState.call?.id;
+    if (callId != null) {
       context.push('/calls/$callId');
     }
   }
@@ -188,12 +204,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   IconButton(
                     onPressed: () => _startCall(false),
                     icon: const Icon(Icons.call_rounded),
-                    tooltip: 'Audio call',
+                    tooltip: l10n.audioCallButton,
                   ),
                   IconButton(
                     onPressed: () => _startCall(true),
                     icon: const Icon(Icons.videocam_rounded),
-                    tooltip: 'Video call',
+                    tooltip: l10n.videoCallButton,
                   ),
                 ],
               ),
@@ -320,8 +336,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             message: l10n.chatEmptyMessage,
           );
         }
-        final itemCount =
-            state.messages.length + (state.loadingOlder ? 1 : 0);
+        final itemCount = state.messages.length + (state.loadingOlder ? 1 : 0);
         return ListView.builder(
           controller: _scrollController,
           reverse: true,
@@ -341,9 +356,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               key: ValueKey(message.id),
               message: message,
               isMine: isMine,
-              onLongPress: isMine && !message.deleted
-                  ? () => _confirmDelete(message)
-                  : null,
+              onLongPress: message.deleted
+                  ? null
+                  : isMine
+                      ? () => _confirmDelete(message)
+                      : () => openReportScreen(
+                            context,
+                            targetType: ReportTargetType.message,
+                            targetId: message.id,
+                          ),
             );
           },
         );

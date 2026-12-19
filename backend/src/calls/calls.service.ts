@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { createHmac } from 'node:crypto';
 import { ConnectionsService } from '../connections/connections.service';
+import type { DbClient } from '../common/database-client';
 import { OutboxService } from '../events/outbox.service';
 import { DatabaseService } from '../infra/database.service';
 import { RedisService } from '../infra/redis.service';
@@ -267,6 +268,85 @@ export class CallsService {
       });
     }
     return { iceServers };
+  }
+
+  /**
+   * Validate that a signaling event may be relayed for this call: the caller
+   * is a participant, the call is still ringing or accepted, and no block
+   * exists between the two users.
+   */
+  async assertSignalingAllowed(
+    userId: string,
+    callId: string,
+  ): Promise<CallDto> {
+    const call = await this.getCall(userId, callId);
+    if (call.status !== 'ringing' && call.status !== 'accepted') {
+      throw new ForbiddenException({
+        code: 'CALL_NOT_ACTIVE',
+        message: 'Call is not active',
+      });
+    }
+    const otherId = call.callerId === userId ? call.calleeId : call.callerId;
+    if (
+      await this.repository.isBlocked(this.database.getPool(), userId, otherId)
+    ) {
+      throw this.blocked();
+    }
+    return call;
+  }
+
+  /**
+   * Full blocking: end active ringing/accepted calls between two users inside
+   * the block transaction. The caller finalizes timers and realtime state
+   * after the transaction commits with [finalizeEndedCalls].
+   */
+  async endActiveCallsBetweenInTransaction(
+    client: DbClient,
+    actorId: string,
+    a: string,
+    b: string,
+  ): Promise<CallRecord[]> {
+    const calls = await this.repository.findActiveCallsBetween(client, a, b);
+    const ended: CallRecord[] = [];
+    for (const call of calls) {
+      const updated = await this.repository.updateCall(client, call.id, {
+        status: 'ended',
+        endedAt: new Date(),
+        endedBy: actorId,
+      });
+      if (!updated) {
+        continue;
+      }
+      await this.outbox.record(client, {
+        eventType: 'call.ended',
+        key: call.id,
+        producer: 'calls',
+        payload: {
+          callId: call.id,
+          callerId: updated.caller_id,
+          calleeId: updated.callee_id,
+          reason: 'blocked',
+        },
+      });
+      ended.push(updated);
+    }
+    return ended;
+  }
+
+  /** Clear timers/active state and notify participants after a block commit. */
+  async finalizeEndedCalls(calls: CallRecord[]): Promise<void> {
+    for (const call of calls) {
+      this.clearRingTimer(call.id);
+      await this.clearActiveCall(call.caller_id, call.id);
+      await this.clearActiveCall(call.callee_id, call.id);
+      this.bus.publish({
+        type: 'call.ended',
+        callId: call.id,
+        callerId: call.caller_id,
+        calleeId: call.callee_id,
+        reason: 'blocked',
+      });
+    }
   }
 
   private async endAs(

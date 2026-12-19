@@ -4,7 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { defaultVisibilityForDateOfBirth } from '../auth/age.util';
 import { decodeCursor, encodeCursor } from '../common/pagination';
+import { RateLimitService } from '../common/rate-limit.service';
 import { OutboxService } from '../events/outbox.service';
 import { DatabaseService } from '../infra/database.service';
 import { MediaService } from '../media/media.service';
@@ -35,13 +37,12 @@ export class PostsService {
     private readonly outbox: OutboxService,
     private readonly media: MediaService,
     private readonly feedCache: FeedCacheService,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   async createPost(userId: string, dto: CreatePostDto): Promise<PostDto> {
     const body = (dto.body ?? '').trim();
     const mediaUrl = this.normalizeMediaUrl(dto.mediaUrl);
-    const visibility = dto.visibility ?? 'public';
-
     if (body.length === 0 && mediaUrl === null) {
       throw this.validationError('Post needs text or media');
     }
@@ -54,6 +55,8 @@ export class PostsService {
       if (!author) {
         throw this.userNotFound();
       }
+      const visibility =
+        dto.visibility ?? defaultVisibilityForDateOfBirth(author.date_of_birth);
 
       const created = await this.repository.insertPost(client, {
         authorId: userId,
@@ -207,6 +210,47 @@ export class PostsService {
     await this.invalidateFeedsForAuthors([userId]);
   }
 
+  /**
+   * Platform moderator removal through the moderation path. Soft-deletes any
+   * non-deleted post, records the audit event, and deletes managed media.
+   * Returns the author id, or null when the post is missing or already gone.
+   */
+  async removePostAsModerator(postId: string): Promise<string | null> {
+    const removed = await this.database.withTransaction(async (client) => {
+      const existing = await this.repository.findPostForModeration(
+        client,
+        postId,
+      );
+      if (!existing || existing.deleted_at) {
+        return null;
+      }
+      const deleted = await this.repository.softDeleteByModerator(
+        client,
+        postId,
+      );
+      if (!deleted) {
+        return null;
+      }
+      await this.outbox.record(client, {
+        eventType: 'post.deleted',
+        key: postId,
+        producer: 'posts',
+        payload: {
+          postId,
+          authorId: deleted.author_id,
+          moderated: true,
+        },
+      });
+      return deleted;
+    });
+    if (!removed) {
+      return null;
+    }
+    await this.media.deletePostMedia(removed.media_url);
+    await this.invalidateFeedsForAuthors([removed.author_id]);
+    return removed.author_id;
+  }
+
   /** Visible feed for GET /posts: public posts plus connections-only posts from connections. */
   async listFeed(
     userId: string,
@@ -267,6 +311,7 @@ export class PostsService {
     userId: string,
     file: Express.Multer.File | undefined,
   ): Promise<string> {
+    await this.rateLimit.enforce(`rl:media:${userId}`, 30, 3600);
     const author = await this.repository.findActiveUser(
       this.database.getPool(),
       userId,

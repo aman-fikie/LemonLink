@@ -1,0 +1,10 @@
+{
+  "name": "env3",
+  "values": [
+    {
+      "key": "tok",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI1ZGIwNzFlOC0wZmExLTRkNzQtODYwMC02OTA1M2U2OWU5MzQiLCJzaWQiOiIyZjFhYmEyZC0yNTdhLTRiN2MtYmUxMC00NzkwYTRkZjJiZmEiLCJyb2xlIjoidXNlciIsImlhdCI6MTc5NzcxMDM1NCwiZXhwIjoxNzk3NzExMjU0fQ.R2AEHV5WGH7yDqMoNpgtfLfnFd_n2vzdUTsLWyZmGQI",
+      "enabled": true
+    }
+  ]
+}

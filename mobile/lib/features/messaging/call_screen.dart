@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../../core/widgets/widgets.dart';
+import '../../l10n/generated/app_localizations.dart';
 import 'application/calls_controller.dart';
+import 'application/calls_error_text.dart';
 
 class CallScreen extends ConsumerStatefulWidget {
   const CallScreen({super.key, required this.callId});
@@ -68,11 +70,27 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     return '$m:$s';
   }
 
+  String? _statusText(AppLocalizations l10n, CallState state) {
+    return switch (state.phase) {
+      CallPhase.ringing => l10n.callRinging,
+      CallPhase.connecting => l10n.callConnecting,
+      CallPhase.ended => l10n.callEndedMessage,
+      CallPhase.failed => callErrorMessage(l10n, state.error),
+      CallPhase.missed => l10n.callMissed,
+      CallPhase.declined => l10n.callDeclined,
+      CallPhase.busy => l10n.callBusy,
+      CallPhase.idle || CallPhase.active => null,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
     final controller = ref.read(callControllerProvider.notifier);
     final state = ref.watch(callControllerProvider);
     _syncStreams(state);
+    final statusText = _statusText(l10n, state);
 
     return AppScaffold(
       scrollable: false,
@@ -90,7 +108,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
             const Center(child: AppSpinner(size: 40)),
           if (state.localStream != null && _renderersReady)
             Positioned(
-              top: 40,
+              top: MediaQuery.paddingOf(context).top + 16,
               right: 16,
               width: 120,
               height: 160,
@@ -104,47 +122,89 @@ class _CallScreenState extends ConsumerState<CallScreen> {
               ),
             ),
           Positioned(
-            bottom: 40,
+            bottom: 0,
             left: 0,
             right: 0,
-            child: Column(
-              children: [
-                Text(
-                  _format(_elapsed),
-                  style: const TextStyle(color: Colors.white, fontSize: 18),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+            child: SafeArea(
+              top: false,
+              child: Container(
+                color: scheme.surface.withValues(alpha: 0.92),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton.filled(
-                      onPressed: controller.toggleMute,
-                      icon: Icon(
-                        state.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                    if (statusText != null)
+                      Text(
+                        statusText,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: state.phase == CallPhase.failed
+                                  ? scheme.error
+                                  : scheme.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                    if (state.call?.isVideo == true)
-                      IconButton.filled(
-                        onPressed: controller.toggleCamera,
-                        icon: Icon(
-                          state.cameraEnabled
-                              ? Icons.videocam_rounded
-                              : Icons.videocam_off_rounded,
+                    if (state.phase == CallPhase.active) ...[
+                      Text(
+                        _format(_elapsed),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  color: scheme.onSurface,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                      ),
+                    ],
+                    if (statusText != null) const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        IconButton.filled(
+                          onPressed: controller.toggleMute,
+                          tooltip:
+                              state.muted ? l10n.unmuteButton : l10n.muteButton,
+                          style: IconButton.styleFrom(
+                            backgroundColor: scheme.surfaceContainerHighest,
+                            foregroundColor: scheme.onSurface,
+                          ),
+                          icon: Icon(
+                            state.muted
+                                ? Icons.mic_off_rounded
+                                : Icons.mic_rounded,
+                          ),
                         ),
-                      ),
-                    const SizedBox(width: 16),
-                    IconButton.filled(
-                      onPressed: controller.endCall,
-                      icon: const Icon(Icons.call_end_rounded),
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.red,
-                        foregroundColor: Colors.white,
-                      ),
+                        const SizedBox(width: 16),
+                        if (state.call?.isVideo == true)
+                          IconButton.filled(
+                            onPressed: controller.toggleCamera,
+                            tooltip: state.cameraEnabled
+                                ? l10n.turnCameraOffButton
+                                : l10n.turnCameraOnButton,
+                            style: IconButton.styleFrom(
+                              backgroundColor: scheme.surfaceContainerHighest,
+                              foregroundColor: scheme.onSurface,
+                            ),
+                            icon: Icon(
+                              state.cameraEnabled
+                                  ? Icons.videocam_rounded
+                                  : Icons.videocam_off_rounded,
+                            ),
+                          ),
+                        if (state.call?.isVideo == true)
+                          const SizedBox(width: 16),
+                        IconButton.filled(
+                          onPressed: controller.endCall,
+                          tooltip: l10n.endCallButton,
+                          icon: const Icon(Icons.call_end_rounded),
+                          style: IconButton.styleFrom(
+                            backgroundColor: scheme.error,
+                            foregroundColor: scheme.onError,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         ],

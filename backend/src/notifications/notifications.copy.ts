@@ -119,4 +119,14 @@ const COPY: Record<
       body: 'ማህበረሰቡን ለመቀላቀል ያቀረቡት ጥያቄ ተቀባይነት አላገኘም።',
     },
   },
+  moderation_action: {
+    en: {
+      title: 'Moderation update',
+      body: 'A moderator took an action related to a report.',
+    },
+    am: {
+      title: 'የክትትል ማስታወሻ',
+      body: 'አንድ ተቆጣጣሪ ከሪፖርት ጋር በተያያዘ እርምጃ ወስዷል።',
+    },
+  },
 };

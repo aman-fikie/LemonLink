@@ -19,6 +19,7 @@ import { DiscoveryModule } from './discovery/discovery.module';
 import { PresenceModule } from './realtime/presence.module';
 import { RealtimeBusModule } from './realtime/realtime-bus.module';
 import { RealtimeModule } from './realtime/realtime.module';
+import { ModerationModule } from './moderation/moderation.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { RealtimeModule } from './realtime/realtime.module';
     PostsModule,
     StoriesModule,
     RealtimeModule,
+    ModerationModule,
   ],
 })
 export class AppModule {}

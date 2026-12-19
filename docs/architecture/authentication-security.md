@@ -113,8 +113,9 @@ These are deliberately not invented in this milestone:
 2. **Phone uniqueness without verification:** a phone number can be registered by someone
    who does not control it until a verification channel is approved.
 3. **Password reset:** not implemented; it needs a safe delivery channel.
-4. **Rate limiting / failed-login backoff:** designed in the security architecture but not
-   implemented in this milestone (no Redis-backed login/register throttle yet).
+4. **Rate limiting / failed-login backoff:** Redis-backed fixed-window limits are now
+   implemented for login, register, refresh, and related auth endpoints. The design in
+   security-architecture.md section 7 is the source of truth.
 5. **MFA for moderators, session listing/device management, account deletion/data export:**
    not implemented.
 6. **TLS/HSTS:** local Compose is HTTP only.

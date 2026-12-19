@@ -132,6 +132,15 @@ export class ConnectionsService {
     return this.repository.findConnection(client, a, b);
   }
 
+  /** Delete a connection inside a caller-owned transaction (used by blocks). */
+  async removeInTransaction(
+    client: DbClient,
+    a: string,
+    b: string,
+  ): Promise<ConnectionRecord | null> {
+    return this.repository.deleteConnection(client, a, b);
+  }
+
   private toDto(row: ConnectionWithUserRecord): ConnectionDto {
     return {
       id: row.id,

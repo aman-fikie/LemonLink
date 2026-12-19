@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/widgets.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../auth/application/auth_controller.dart';
 import 'application/profile_controller.dart';
 import 'application/profile_models.dart';
 import 'profile_error_text.dart';
@@ -35,6 +36,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(profileControllerProvider);
+    final isModerator = ref.watch(
+      authControllerProvider.select((auth) => auth.user?.role == 'moderator'),
+    );
 
     final Widget content;
     switch (state.status) {
@@ -63,11 +67,46 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         } else {
           content = ProfileContent(
             profile: profile,
-            action: AppButton(
-              label: l10n.editProfileButton,
-              icon: Icons.edit_outlined,
-              variant: AppButtonVariant.secondary,
-              onPressed: () => context.push('/profile/edit'),
+            action: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppButton(
+                  label: l10n.editProfileButton,
+                  icon: Icons.edit_outlined,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => context.push('/profile/edit'),
+                ),
+                const SizedBox(height: 10),
+                AppButton(
+                  label: l10n.settingsTitle,
+                  icon: Icons.settings_outlined,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => context.push('/settings'),
+                ),
+                const SizedBox(height: 10),
+                AppButton(
+                  label: l10n.moderationBlockedUsersTitle,
+                  icon: Icons.block_outlined,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => context.push('/blocked-users'),
+                ),
+                const SizedBox(height: 10),
+                AppButton(
+                  label: l10n.moderationMyReportsTitle,
+                  icon: Icons.flag_outlined,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => context.push('/reports/mine'),
+                ),
+                if (isModerator) ...[
+                  const SizedBox(height: 10),
+                  AppButton(
+                    label: l10n.moderationPanelTitle,
+                    icon: Icons.shield_outlined,
+                    variant: AppButtonVariant.secondary,
+                    onPressed: () => context.push('/moderation'),
+                  ),
+                ],
+              ],
             ),
           );
         }

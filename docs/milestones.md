@@ -21,8 +21,8 @@ checks pass and the result is reported.
   `docs/database/authentication-schema.md`.
 
 **Not in scope / open decisions**
-- Email/SMS verification, password reset, auth rate limiting, MFA, session listing,
-  account deletion. Phone/email are stored unverified until a channel is approved.
+- Email/SMS verification, password reset, MFA, session listing, account deletion.
+  Auth rate limiting was added in a later milestone. Phone/email are stored unverified until a channel is approved.
 - Profiles, discovery, Lemon Exchange, messaging, and later milestones.
 
 **Verification**

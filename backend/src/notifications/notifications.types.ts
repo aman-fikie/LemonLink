@@ -14,6 +14,7 @@ export const NOTIFICATION_TYPES = [
   'community_requested',
   'community_approved',
   'community_rejected',
+  'moderation_action',
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

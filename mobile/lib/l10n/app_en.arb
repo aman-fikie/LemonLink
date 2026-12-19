@@ -51,7 +51,7 @@
   "usernameHint": "abebe_addis",
   "emailHint": "you@example.com or 251 9...",
   "dobLabel": "Date of birth",
-  "dobHint": "dd/mm/yyyy",
+  "dobHint": "Select a date",
   "registerDobHelper": "You must be 13 or older. Never shown publicly.",
   "registerTerms": "I confirm I am 13+ and agree to LEMONLINK's Terms of Service and Privacy Policy.",
   "signUpButton": "Create Account",
@@ -270,7 +270,7 @@
   "groupsLoadFailed": "Could not load groups",
   "groupsEmptyTitle": "No groups yet",
   "groupsEmptyMessage": "Create a group with your connections.",
-  "memberCount": "{count} members",
+  "memberCount": "{count, plural, =1{1 member} other{{count} members}}",
   "@memberCount": {
     "placeholders": {
       "count": {
@@ -518,5 +518,168 @@
     }
   },
   "errorNotificationNotFound": "This notification was not found.",
-  "errorDeviceNotFound": "This push device was not found."
+  "errorDeviceNotFound": "This push device was not found.",
+  "moderationReportTitle": "Report",
+  "moderationReportReasonLabel": "Why are you reporting this?",
+  "moderationReasonHarassment": "Harassment",
+  "moderationReasonSpam": "Spam",
+  "moderationReasonImpersonation": "Impersonation",
+  "moderationReasonOther": "Other",
+  "moderationDetailsLabel": "Details (optional)",
+  "moderationDetailsHint": "Tell us what happened.",
+  "moderationSubmitReportButton": "Submit report",
+  "moderationReportSubmitted": "Report submitted. Thank you.",
+  "moderationReportPrivacyNote": "Only moderators can see your report.",
+  "moderationErrorBlockSelf": "You cannot block yourself.",
+  "moderationErrorUserNotFound": "This user was not found.",
+  "moderationErrorReportTargetNotFound": "This content is no longer available.",
+  "moderationErrorReportSelf": "You cannot report yourself.",
+  "moderationErrorAlreadyOpen": "This report is already open or closed.",
+  "moderationErrorReportNotFound": "This report was not found.",
+  "moderationErrorModeratorRequired": "Moderator access is required.",
+  "moderationErrorActionNotAllowed": "This action is not allowed for this report.",
+  "moderationErrorUserNotActive": "This account is not active.",
+  "moderationErrorGeneric": "Something went wrong. Try again.",
+  "moderationReportUserAction": "Report user",
+  "moderationReportPostAction": "Report post",
+  "moderationReportStoryAction": "Report story",
+  "moderationReportMessageAction": "Report message",
+  "moderationReportCommunityAction": "Report community",
+  "moderationBlockUserAction": "Block user",
+  "moderationBlockAuthorAction": "Block author",
+  "moderationBlockOwnerAction": "Block owner",
+  "moderationUnblockAction": "Unblock",
+  "moderationBlockConfirmTitle": "Block {name}?",
+  "@moderationBlockConfirmTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationBlockConfirmMessage": "Blocked users cannot see your profile, posts, stories, messages, or calls. Existing connections and pending lemon requests will be removed.",
+  "moderationBlockConfirmButton": "Block",
+  "moderationBlockSuccess": "User blocked.",
+  "moderationUnblockConfirmTitle": "Unblock {name}?",
+  "@moderationUnblockConfirmTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationUnblockConfirmMessage": "They may be able to find and contact you again. Your connection is not restored.",
+  "moderationUnblockSuccess": "User unblocked.",
+  "moderationBlockedUsersTitle": "Blocked users",
+  "moderationBlockedUsersEmptyTitle": "No blocked users",
+  "moderationBlockedUsersEmptyMessage": "People you block will appear here.",
+  "moderationBlockedUsersLoadFailed": "Could not load blocked users.",
+  "moderationMyReportsTitle": "My reports",
+  "moderationMyReportsEmptyTitle": "No reports",
+  "moderationMyReportsEmptyMessage": "Reports you submit will appear here.",
+  "moderationMyReportsLoadFailed": "Could not load your reports.",
+  "moderationReportDetailTitle": "Report details",
+  "moderationReportStatusOpen": "Open",
+  "moderationReportStatusReviewing": "Reviewing",
+  "moderationReportStatusResolved": "Resolved",
+  "moderationReportStatusDismissed": "Dismissed",
+  "moderationReportTargetLabel": "Reported item: {type}",
+  "@moderationReportTargetLabel": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationReportReasonLabelShort": "Reason",
+  "moderationReportDetailsShort": "Details",
+  "moderationReportSubmittedAt": "Submitted",
+  "moderationReportedBy": "Reported by {name}",
+  "@moderationReportedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationReportHistoryTitle": "History",
+  "moderationReportHistoryEmpty": "No moderation actions yet.",
+  "moderationHistoryStatusChanged": "Status changed",
+  "moderationHistoryContentRemoved": "Content removed",
+  "moderationHistoryUserSuspended": "User suspended",
+  "moderationHistoryOther": "Moderation action",
+  "moderationHistoryNote": "Note: {note}",
+  "@moderationHistoryNote": {
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationHistoryBy": "By {name}",
+  "@moderationHistoryBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationPanelTitle": "Moderation",
+  "moderationQueueEmpty": "No reports in this queue.",
+  "moderationQueueEmptyHint": "There are no {status} reports.",
+  "@moderationQueueEmptyHint": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationQueueLoadFailed": "Could not load the moderation queue.",
+  "moderationDetailLoadFailed": "Could not load this report.",
+  "moderationStatusLabel": "Status",
+  "moderationActionLabel": "Action",
+  "moderationActionNone": "No action",
+  "moderationActionRemoveContent": "Remove content",
+  "moderationActionSuspendUser": "Suspend user",
+  "moderationNoteLabel": "Moderator note (optional)",
+  "moderationNoteHint": "Explain this decision.",
+  "moderationUpdateButton": "Update report",
+  "moderationUpdatedSuccess": "Report updated.",
+  "moderationClosedLabel": "This report is closed.",
+  "settingsTitle": "Settings",
+  "settingsSubtitle": "Choose your language and appearance.",
+  "settingsLanguageTitle": "Language",
+  "settingsLanguageDescription": "Change the language of the app.",
+  "settingsAppearanceTitle": "Appearance",
+  "settingsAppearanceDescription": "Switch between dark and light theme.",
+  "themeDark": "Dark",
+  "themeLight": "Light",
+  "themeSystem": "System",
+  "audioCallButton": "Audio call",
+  "videoCallButton": "Video call",
+  "callRinging": "Ringing...",
+  "callConnecting": "Connecting...",
+  "callEnded": "Call ended",
+  "callEndedMessage": "The call has ended.",
+  "callFailed": "Could not start the call.",
+  "callMissed": "Missed call",
+  "callDeclined": "Call declined",
+  "callBusy": "The other person is busy.",
+  "acceptCallButton": "Accept call",
+  "declineCallButton": "Decline call",
+  "unmuteButton": "Unmute",
+  "turnCameraOnButton": "Turn camera on",
+  "turnCameraOffButton": "Turn camera off",
+  "errorSelfCall": "You cannot call yourself.",
+  "errorCallBlocked": "Calls are not available because of a block.",
+  "errorCallAlreadyActive": "You are already in a call.",
+  "errorCallNotFound": "This call was not found.",
+  "errorCallForbidden": "You cannot join this call.",
+  "errorCallInvalidState": "This call has already ended.",
+  "postContentRequired": "Add text or a photo before posting.",
+  "storyContentRequired": "Add a caption or a photo before sharing.",
+  "minorPublicWarningTitle": "Share with everyone?",
+  "minorPublicWarningBody": "This will be visible to everyone on LEMONLINK, not only your connections. Keep it connections-only to stay safer.",
+  "minorPublicWarningConfirm": "Share publicly",
+  "minorPublicWarningCancel": "Keep connections only"
 }

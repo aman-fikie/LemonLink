@@ -263,5 +263,6 @@ These are not solved in this phase and must not be claimed as solved:
 7. Self-declared age is not verified by an identity service.
 8. The shared media volume has no antivirus scanning; upload type and size checks are the
    current protection.
-9. Failover, backups, and monitoring are not implemented. A secure system also needs
-   availability controls.
+9. Automatic PostgreSQL failover and monitoring are not implemented. Manual failover and
+   backup/restore verification scripts exist; replication is not a backup. Availability
+   controls remain a release-readiness item.

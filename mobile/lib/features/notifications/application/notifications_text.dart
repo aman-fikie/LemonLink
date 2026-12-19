@@ -119,6 +119,7 @@ String notificationTimeLabel(
   final date = localizations.formatMediumDate(parsed);
   final time = localizations.formatTimeOfDay(
     TimeOfDay.fromDateTime(parsed),
+    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
   );
   return '$date · $time';
 }

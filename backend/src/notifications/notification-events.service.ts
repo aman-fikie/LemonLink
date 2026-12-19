@@ -567,6 +567,34 @@ export class NotificationEventsService {
           ]),
         };
       }
+      case 'moderation.action_taken': {
+        const reportId = asString(p.reportId);
+        const affectedUserId = asString(p.affectedUserId);
+        const action = asString(p.action);
+        const targetType = asString(p.targetType);
+        const targetId = asString(p.targetId);
+        if (!affectedUserId || !reportId || !action) {
+          return { eventType: envelope.eventType, recipients: [] };
+        }
+        return {
+          eventType: envelope.eventType,
+          recipients: compact([
+            base(
+              affectedUserId,
+              'moderation_action',
+              null,
+              'report',
+              reportId,
+              {
+                reportId,
+                action,
+                targetType,
+                targetId,
+              },
+            ),
+          ]),
+        };
+      }
       default:
         return { eventType: envelope.eventType, recipients: [] };
     }

@@ -2,7 +2,11 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { HealthController } from './health.controller';
-import { HealthReportDto, ReadinessReportDto } from './dto/health.dto';
+import {
+  HealthReportDto,
+  ReadinessReportDto,
+  ReplicationReportDto,
+} from './dto/health.dto';
 import { HealthService } from './health.service';
 
 function report(status: 'ok' | 'degraded'): HealthReportDto {
@@ -37,10 +41,39 @@ function readiness(status: 'ok' | 'not_ready'): ReadinessReportDto {
   };
 }
 
+function replication(
+  status: 'ok' | 'degraded',
+  code?: string,
+): ReplicationReportDto {
+  return {
+    status,
+    instance: 'test-instance',
+    timestamp: new Date().toISOString(),
+    streamingReplicas: status === 'ok' ? 1 : 0,
+    maxLagBytes: 0,
+    maxAllowedLagBytes: 16 * 1024 * 1024,
+    replicas:
+      status === 'ok'
+        ? [
+            {
+              applicationName: 'walreceiver',
+              clientAddr: '172.18.0.6',
+              state: 'streaming',
+              syncState: 'async',
+              lagBytes: 0,
+              replayLagMs: 0,
+            },
+          ]
+        : [],
+    ...(code ? { code } : {}),
+  };
+}
+
 describe('HealthController', () => {
   let app: INestApplication;
   const check = jest.fn<Promise<HealthReportDto>, []>();
   const readinessCheck = jest.fn<Promise<ReadinessReportDto>, []>();
+  const replicationCheck = jest.fn<Promise<ReplicationReportDto>, []>();
 
   beforeEach(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -48,7 +81,11 @@ describe('HealthController', () => {
       providers: [
         {
           provide: HealthService,
-          useValue: { check, readiness: readinessCheck },
+          useValue: {
+            check,
+            readiness: readinessCheck,
+            replication: replicationCheck,
+          },
         },
       ],
     }).compile();
@@ -115,5 +152,29 @@ describe('HealthController', () => {
 
     expect(response.body.status).toBe('not_ready');
     expect(response.body.checks.database.code).toBe('DATABASE_UNREACHABLE');
+  });
+
+  it('returns 200 from the replication probe when replicas are streaming', async () => {
+    replicationCheck.mockResolvedValue(replication('ok'));
+
+    const response = await request(app.getHttpServer())
+      .get('/health/replication')
+      .expect(200);
+
+    expect(response.body.status).toBe('ok');
+    expect(response.body.streamingReplicas).toBe(1);
+  });
+
+  it('returns 503 from the replication probe when replication is degraded', async () => {
+    replicationCheck.mockResolvedValue(
+      replication('degraded', 'NO_STREAMING_REPLICA'),
+    );
+
+    const response = await request(app.getHttpServer())
+      .get('/health/replication')
+      .expect(503);
+
+    expect(response.body.status).toBe('degraded');
+    expect(response.body.code).toBe('NO_STREAMING_REPLICA');
   });
 });

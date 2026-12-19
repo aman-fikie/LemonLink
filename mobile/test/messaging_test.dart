@@ -823,10 +823,13 @@ void main() {
       await tester.pumpWidget(_app(api: api, realtime: realtime));
       await _openChat(tester);
 
-      // Long-pressing another user's message does nothing.
+      // Long-pressing another user's message opens the report screen.
       await tester.longPress(find.text('Selam! Are you coming?'));
       await tester.pumpAndSettle();
+      expect(find.text('Report message'), findsOneWidget);
       expect(find.text('Delete this message?'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       await tester.longPress(find.text('Selam Dawit!'));
       await tester.pumpAndSettle();

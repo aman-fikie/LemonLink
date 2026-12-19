@@ -196,3 +196,68 @@ docker exec lemonlink-postgres-primary psql -U lemonlink -d lemonlink -c "SELECT
 | `password authentication failed for user "lemonlink"` | `backend/.env` `DB_USER`/`DB_PASSWORD` must match the root `.env` `POSTGRES_USER`/`POSTGRES_PASSWORD` values used when the volume was created. Changing root `.env` later does not change an existing volume; remove the volume with `down -v` for a fresh local database. |
 | `Migration … failed` | Read the message: it names the file. Fix the SQL in a new migration or reset the local volume if the failed file never committed. |
 | `schema "public" already exists` or tables missing after `migrate` | Check the command ran from `backend/` so `backend/.env` was loaded, or pass `DB_*` variables explicitly. |
+
+## 8. Streaming replication, monitoring, failover, and recovery
+
+### 8.1 Topology and application connections
+
+- `postgres-primary` is the only read/write database used by the API (`DB_HOST`).
+- `postgres-replica` is a hot standby created with `pg_basebackup -R` and streams WAL asynchronously from the primary. It is read-only (`pg_is_in_recovery() = true`).
+- Compose sets `DB_HOST` from `${POSTGRES_PRIMARY_HOST:-postgres-primary}`. Keep the default for normal operation. A manual failover can point the backends at `postgres-replica` without editing the Compose file.
+- Both backend instances use the same database host. No read routing to the replica is implemented.
+- Replication uses `wal_level=replica`, `max_wal_senders=10`, `wal_keep_size=256MB`, and `hot_standby=on`.
+
+### 8.2 Monitoring
+
+- `bash scripts/verify-infra.sh` checks: streaming state, lag in bytes (limit 16 MB), replica recovery and WAL receiver status, the replication endpoint, and row-count consistency between primary and replica.
+- `GET /api/v1/health/replication` returns `200` when at least one replica is streaming and lag is within 16 MB. It returns `503` with `status = "degraded"` and a stable code (`NO_STREAMING_REPLICA`, `REPLICATION_LAGGING`, or `DATABASE_UNREACHABLE`) otherwise.
+- Direct SQL checks:
+
+```bash
+docker exec lemonlink-postgres-primary psql -U lemonlink -d lemonlink -c \
+  "SELECT application_name, state, sync_state, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)) AS lag FROM pg_stat_replication;"
+docker exec lemonlink-postgres-replica psql -U lemonlink -d lemonlink -c \
+  "SELECT pg_is_in_recovery(), status FROM pg_stat_wal_receiver;"
+```
+
+### 8.3 Replica recovery after downtime or failure
+
+1. Start the replica container again: `docker start lemonlink-postgres-replica`.
+2. Wait until `pg_is_in_recovery()` is `t` and `pg_stat_wal_receiver.status` is `streaming`.
+3. Run `bash scripts/verify-infra.sh` and confirm row counts match the primary.
+
+If the replica data directory is damaged or WAL needed for catch-up is gone, rebuild only the replica volume from the running primary:
+
+```bash
+bash scripts/postgres-rebuild-standby.sh lemonlink-postgres-replica postgres-primary --yes
+```
+
+That script is destructive for the standby volume only. It refuses to run unless the source is a writable primary and `--yes` is passed.
+
+### 8.4 Manual failover procedure (not automatic)
+
+There is **no automatic failover**. The primary must be fenced before promotion to prevent split-brain writes. An operator runs these steps:
+
+1. Optional safety backup: `docker exec lemonlink-postgres-primary pg_dump -U lemonlink -d lemonlink -Fc -f /tmp/pre-failover.dump` and copy it out with `docker cp`.
+2. Run `bash scripts/postgres-failover.sh`. It waits for zero replication lag, stops `lemonlink-postgres-primary` (fences it), promotes `lemonlink-postgres-replica`, and checks that the new primary is writable. The old primary stays stopped.
+3. Point the backends at the new primary and refresh Nginx DNS. Use `--no-deps`; plain `compose up` would restart the stopped old primary because it is a service dependency:
+   ```bash
+   POSTGRES_PRIMARY_HOST=postgres-replica bash scripts/compose.sh up -d --no-deps backend-1 backend-2
+   bash scripts/compose.sh restart nginx
+   ```
+   Do not run plain `compose up` until the old primary is rebuilt as a standby.
+4. Verify requests and database writes through Nginx. Rebuild the old primary as a standby when ready:
+   ```bash
+   bash scripts/postgres-rebuild-standby.sh lemonlink-postgres-primary postgres-replica --yes
+   ```
+5. To return to the standard layout (`postgres-primary` primary, `postgres-replica` standby), fence `lemonlink-postgres-replica`, promote `lemonlink-postgres-primary`, recreate the backends without the override, restart Nginx, and rebuild `lemonlink-postgres-replica` from `postgres-primary`:
+
+```bash
+docker stop lemonlink-postgres-replica
+docker exec lemonlink-postgres-primary psql -U lemonlink -d lemonlink -tAc "SELECT pg_promote(true, 60);"
+bash scripts/compose.sh up -d --no-deps backend-1 backend-2
+bash scripts/compose.sh restart nginx
+bash scripts/postgres-rebuild-standby.sh lemonlink-postgres-replica postgres-primary --yes
+```
+
+Limits: replication is asynchronous, so a sudden primary crash can lose the last transactions not yet sent to the replica. Nginx resolves backend names at startup, so restart Nginx after backend containers are recreated. On this single host, both databases share the same disk; the replication pair is not a backup. Take `pg_dump` backups separately.

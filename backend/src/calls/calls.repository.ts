@@ -118,6 +118,27 @@ export class CallsRepository {
     return result.rows[0] ?? null;
   }
 
+  async findActiveCallsBetween(
+    client: DbClient,
+    a: string,
+    b: string,
+  ): Promise<CallRecord[]> {
+    const result = await runQuery<CallRecord>(
+      client,
+      `SELECT ${CALL_COLUMNS}
+       FROM calls
+       WHERE status IN ('ringing', 'accepted')
+         AND (
+           (caller_id = $1 AND callee_id = $2)
+           OR (caller_id = $2 AND callee_id = $1)
+         )
+       ORDER BY started_at ASC
+       FOR UPDATE`,
+      [a, b],
+    );
+    return result.rows;
+  }
+
   async isBlocked(client: DbClient, a: string, b: string): Promise<boolean> {
     const result = await runQuery<{ found: number }>(
       client,

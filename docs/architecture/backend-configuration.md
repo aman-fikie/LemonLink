@@ -170,8 +170,8 @@ Live checks use the real Compose PostgreSQL, Redis, and Kafka; see
 
 - The authentication milestone added registration, login, refresh, logout, logout-all,
   current-account read/update, password hashing, JWTs, sessions, and the auth guard.
-- Email/SMS verification, password reset, rate limiting, and business modules are not
-  implemented.
+- Email/SMS verification and password reset are not implemented. Redis-backed rate
+  limiting and the business modules listed in backend-modules.md are implemented.
 - No ORM. No business entities beyond the three foundation tables.
 - The Docker Compose stack remains a single-host development/demo stack, not a
   production-ready deployment. The backend images were not rebuilt in the authentication

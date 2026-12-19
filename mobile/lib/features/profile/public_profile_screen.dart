@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/widgets/widgets.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../exchange/widgets/send_lemon_button.dart';
+import '../moderation/application/moderation_models.dart';
+import '../moderation/moderation_actions.dart';
 import 'application/profile_controller.dart';
 import 'profile_error_text.dart';
 import 'widgets/profile_content.dart';
@@ -50,9 +52,52 @@ class PublicProfileScreen extends ConsumerWidget {
       ),
       data: (profile) => ProfileContent(
         profile: profile,
-        action: SendLemonButton(
-          recipientId: profile.id,
-          recipientName: profile.displayName,
+        action: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SendLemonButton(
+              recipientId: profile.id,
+              recipientName: profile.displayName,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => openReportScreen(
+                      context,
+                      targetType: ReportTargetType.user,
+                      targetId: profile.id,
+                    ),
+                    icon: const Icon(Icons.flag_outlined, size: 18),
+                    label: Text(l10n.moderationReportUserAction),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final blocked = await confirmBlockUser(
+                        context,
+                        ref,
+                        userId: profile.id,
+                        displayName: profile.displayName,
+                      );
+                      if (blocked && context.mounted) {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go('/home');
+                        }
+                      }
+                    },
+                    icon: const Icon(Icons.block_outlined, size: 18),
+                    label: Text(l10n.moderationBlockUserAction),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

@@ -7,6 +7,8 @@ import '../../core/theme/app_semantic_colors.dart';
 import '../../core/widgets/widgets.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../auth/application/auth_controller.dart';
+import '../moderation/application/moderation_models.dart';
+import '../moderation/moderation_actions.dart';
 import '../profile/widgets/profile_content.dart';
 import 'application/feed_controller.dart';
 import 'application/feed_models.dart';
@@ -47,13 +49,54 @@ class PostDetailsScreen extends ConsumerWidget {
         titleSpacing: 4,
         actions: [
           postAsync.maybeWhen(
-            data: (post) => post.author.id == currentUserId
-                ? IconButton(
+            data: (post) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (post.author.id == currentUserId)
+                  IconButton(
                     tooltip: l10n.editPostButton,
                     icon: const Icon(Icons.edit_outlined),
                     onPressed: () => context.push('/posts/${post.id}/edit'),
-                  )
-                : const SizedBox.shrink(),
+                  ),
+                PopupMenuButton<String>(
+                  tooltip: l10n.moderationReportTitle,
+                  onSelected: (value) async {
+                    if (value == 'report') {
+                      openReportScreen(
+                        context,
+                        targetType: ReportTargetType.post,
+                        targetId: post.id,
+                      );
+                    } else if (value == 'block') {
+                      final blocked = await confirmBlockUser(
+                        context,
+                        ref,
+                        userId: post.author.id,
+                        displayName: post.author.displayName,
+                      );
+                      if (blocked && context.mounted) {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go('/home');
+                        }
+                      }
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'report',
+                      child: Text(l10n.moderationReportPostAction),
+                    ),
+                    if (post.author.id != currentUserId)
+                      PopupMenuItem(
+                        value: 'block',
+                        child: Text(l10n.moderationBlockAuthorAction),
+                      ),
+                  ],
+                ),
+              ],
+            ),
             orElse: () => const SizedBox.shrink(),
           ),
         ],

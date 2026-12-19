@@ -1,0 +1,7 @@
+{
+  "info": {"name":"t5","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+  "item": [
+    {"name":"set","request":{"method":"GET","url":"http://localhost:8080/api/v1/health"},"event":[{"listen":"test","script":{"exec":["pm.environment.set('path','health');"],"type":"text/javascript"}}]},
+    {"name":"use","request":{"method":"GET","url":"http://localhost:8080/api/v1/{{path}}"}}
+  ]
+}

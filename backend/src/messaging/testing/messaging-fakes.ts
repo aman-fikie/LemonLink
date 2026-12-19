@@ -20,6 +20,7 @@ import type { RealtimeBusEvent } from '../../realtime/realtime.bus';
 export interface FakeSession {
   id: string;
   userId: string;
+  revoked?: boolean;
 }
 
 export interface FakeUser {

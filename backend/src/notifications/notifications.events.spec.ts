@@ -728,6 +728,38 @@ describe('Notification event processing', () => {
         ),
       ).toBe(true);
     });
+
+    it('notifies the affected user for a moderation action with ids only', async () => {
+      const s = makeServices();
+      const reportId = randomUUID();
+      const targetId = randomUUID();
+      await s.events.processEnvelope(
+        envelope('moderation.action_taken', {
+          reportId,
+          moderatorId: userA,
+          action: 'user_suspended',
+          targetType: 'user',
+          targetId,
+          affectedUserId: userB,
+        }),
+      );
+      const rows = notificationsFor(s.store, userB);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        type: 'moderation_action',
+        actor_id: null,
+        entity_type: 'report',
+        entity_id: reportId,
+        payload: {
+          reportId,
+          action: 'user_suspended',
+          targetType: 'user',
+          targetId,
+        },
+      });
+      // The moderator is not notified for their own action.
+      expect(notificationsFor(s.store, userA)).toHaveLength(0);
+    });
   });
 
   describe('push delivery and retries', () => {
@@ -877,7 +909,9 @@ describe('Outbox publisher', () => {
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(new Error('Kafka down'))
       .mockResolvedValue(undefined);
+    const connect = jest.fn().mockResolvedValue(undefined);
     const producer = {
+      connect,
       send,
       disconnect: jest.fn().mockResolvedValue(undefined),
     };
@@ -892,6 +926,7 @@ describe('Outbox publisher', () => {
 
     // First publish succeeds, second fails.
     expect(await publisher.processPending()).toBe(1);
+    expect(connect).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledTimes(2);
     expect(store.outbox.get(first.id)?.published_at).not.toBeNull();
     expect(store.outbox.get(first.id)?.attempts).toBe(0);
@@ -906,8 +941,9 @@ describe('Outbox publisher', () => {
     expect(message.messages[0].key).toBe(first.event_key);
     expect(JSON.parse(message.messages[0].value)).toEqual(first.envelope);
 
-    // Next poll retries only the unpublished row.
+    // Next poll reconnects the producer and retries only the unpublished row.
     expect(await publisher.processPending()).toBe(1);
+    expect(connect).toHaveBeenCalledTimes(2);
     expect(store.outbox.get(second.id)?.published_at).not.toBeNull();
     expect(store.outbox.get(second.id)?.attempts).toBe(1);
     await publisher.onModuleDestroy();

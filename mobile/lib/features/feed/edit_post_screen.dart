@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/config/api_config.dart';
+import '../../core/widgets/app_empty_state.dart';
+import '../../core/widgets/app_loading_indicator.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../auth/application/auth_controller.dart';
 import '../profile/application/profile_image_picker.dart';
@@ -44,11 +46,11 @@ class _EditPostScreenState extends ConsumerState<EditPostScreen> {
 
   Future<void> _load() async {
     try {
-      final post = await ref
-          .read(authControllerProvider.notifier)
-          .withAccessToken(
-            (token) => ref.read(feedApiProvider).getPost(token, widget.postId),
-          );
+      final post =
+          await ref.read(authControllerProvider.notifier).withAccessToken(
+                (token) =>
+                    ref.read(feedApiProvider).getPost(token, widget.postId),
+              );
       if (!mounted) return;
       setState(() {
         _bodyController.text = post.body;
@@ -80,9 +82,9 @@ class _EditPostScreenState extends ConsumerState<EditPostScreen> {
     final hasMedia = _imageBytes != null ||
         (_existingMediaUrl != null && _existingMediaUrl!.isNotEmpty);
     if (body.isEmpty && !hasMedia) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.postUpdateFailed)),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l10n.postContentRequired)));
       return;
     }
 
@@ -146,19 +148,19 @@ class _EditPostScreenState extends ConsumerState<EditPostScreen> {
         ],
       ),
       body: _loading
-          ? Center(child: Text(l10n.feedLoading))
+          ? AppLoadingState(message: l10n.feedLoading)
           : _loadFailed
-              ? Center(
-                  child: TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _loading = true;
-                        _loadFailed = false;
-                      });
-                      _load();
-                    },
-                    child: Text(l10n.retryButton),
-                  ),
+              ? AppEmptyState(
+                  icon: Icons.error_outline_rounded,
+                  title: l10n.postNotAvailable,
+                  actionLabel: l10n.retryButton,
+                  onAction: () {
+                    setState(() {
+                      _loading = true;
+                      _loadFailed = false;
+                    });
+                    _load();
+                  },
                 )
               : ListView(
                   padding: const EdgeInsets.all(20),
@@ -200,7 +202,8 @@ class _EditPostScreenState extends ConsumerState<EditPostScreen> {
                     Text(
                       l10n.postMediaHelp,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
                     const SizedBox(height: 12),

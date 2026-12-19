@@ -20,7 +20,9 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { createHash } from 'node:crypto';
 import type { Request } from 'express';
+import { RateLimitService } from '../common/rate-limit.service';
 import { AuthService, type RequestMeta } from './auth.service';
 import type { AuthenticatedUser } from './auth.types';
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -38,6 +40,18 @@ import {
 } from './dto/register.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
+const AUTH_RATE_LIMITS = {
+  registerIp: { limit: 20, windowSeconds: 3600 },
+  registerIdentifier: { limit: 5, windowSeconds: 3600 },
+  loginIp: { limit: 30, windowSeconds: 900 },
+  loginIdentifier: { limit: 10, windowSeconds: 900 },
+  refreshIp: { limit: 60, windowSeconds: 900 },
+} as const;
+
+function identifierHash(value: string): string {
+  return createHash('sha256').update(value.trim().toLowerCase()).digest('hex');
+}
+
 function requestMeta(req: Request): RequestMeta {
   const headerAgent = req.headers['user-agent'];
   const userAgent =
@@ -50,7 +64,10 @@ function requestMeta(req: Request): RequestMeta {
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly rateLimit: RateLimitService,
+  ) {}
 
   @Post('register')
   @ApiOperation({
@@ -70,6 +87,17 @@ export class AuthController {
   })
   @HttpCode(201)
   async register(@Body() dto: RegisterDto, @Req() req: Request) {
+    const identifier = dto.email ?? dto.phone ?? dto.username;
+    await this.rateLimit.enforce(
+      `rl:auth:register:ip:${req.ip ?? 'unknown'}`,
+      AUTH_RATE_LIMITS.registerIp.limit,
+      AUTH_RATE_LIMITS.registerIp.windowSeconds,
+    );
+    await this.rateLimit.enforce(
+      `rl:auth:register:id:${identifierHash(identifier)}`,
+      AUTH_RATE_LIMITS.registerIdentifier.limit,
+      AUTH_RATE_LIMITS.registerIdentifier.windowSeconds,
+    );
     return this.authService.register(dto, requestMeta(req));
   }
 
@@ -90,6 +118,16 @@ export class AuthController {
   })
   @HttpCode(200)
   async login(@Body() dto: LoginDto, @Req() req: Request) {
+    await this.rateLimit.enforce(
+      `rl:auth:login:ip:${req.ip ?? 'unknown'}`,
+      AUTH_RATE_LIMITS.loginIp.limit,
+      AUTH_RATE_LIMITS.loginIp.windowSeconds,
+    );
+    await this.rateLimit.enforce(
+      `rl:auth:login:id:${identifierHash(dto.identifier)}`,
+      AUTH_RATE_LIMITS.loginIdentifier.limit,
+      AUTH_RATE_LIMITS.loginIdentifier.windowSeconds,
+    );
     return this.authService.login(dto, requestMeta(req));
   }
 
@@ -107,6 +145,11 @@ export class AuthController {
   })
   @HttpCode(200)
   async refresh(@Body() dto: RefreshTokenDto, @Req() req: Request) {
+    await this.rateLimit.enforce(
+      `rl:auth:refresh:ip:${req.ip ?? 'unknown'}`,
+      AUTH_RATE_LIMITS.refreshIp.limit,
+      AUTH_RATE_LIMITS.refreshIp.windowSeconds,
+    );
     return this.authService.refresh(dto.refreshToken, requestMeta(req));
   }
 

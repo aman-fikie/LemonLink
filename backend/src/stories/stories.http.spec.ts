@@ -31,6 +31,7 @@ interface FakeUser {
   displayName: string;
   avatarUrl: string | null;
   status: string;
+  dateOfBirth?: string;
 }
 
 interface FakeEvent {
@@ -181,6 +182,7 @@ class FakeStoriesRepository {
       username: user.username,
       display_name: user.displayName,
       avatar_url: user.avatarUrl,
+      date_of_birth: user.dateOfBirth ?? '2000-01-01',
     };
   }
 
@@ -425,6 +427,7 @@ const CLEANUP_LOCK_KEY = 'stories:cleanup:lock';
 const userA = '11111111-1111-4111-8111-111111111111';
 const userB = '22222222-2222-4222-8222-222222222222';
 const userC = '33333333-3333-4333-8333-333333333333';
+const userMinor = '44444444-4444-4444-8444-444444444444';
 const userSuspended = '44444444-4444-4444-8444-444444444444';
 
 const store = new FakeStore();
@@ -496,6 +499,7 @@ describe('Stories HTTP endpoints', () => {
     authRepository.addUser({ id: userA, username: 'mekdes_alemu' });
     authRepository.addUser({ id: userB, username: 'dawit_kebede' });
     authRepository.addUser({ id: userC, username: 'selam_tadesse' });
+    authRepository.addUser({ id: userMinor, username: 'hana_minor' });
 
     store.seedUser({
       id: userA,
@@ -525,8 +529,16 @@ describe('Stories HTTP endpoints', () => {
       avatarUrl: null,
       status: 'suspended',
     });
+    store.seedUser({
+      id: userMinor,
+      username: 'hana_minor',
+      displayName: 'Hana Minor',
+      avatarUrl: null,
+      status: 'active',
+      dateOfBirth: `${new Date().getUTCFullYear() - 15}-01-01`,
+    });
 
-    for (const userId of [userA, userB, userC, userSuspended]) {
+    for (const userId of [userA, userB, userC, userSuspended, userMinor]) {
       const sessionId = randomUUID();
       authRepository.sessions.set(sessionId, { id: sessionId, userId });
       const token = await tokenService.signAccessToken({
@@ -639,6 +651,19 @@ describe('Stories HTTP endpoints', () => {
           },
         },
       });
+    });
+
+    it('defaults younger-teen stories to connections but allows an explicit public choice', async () => {
+      const defaulted = await createStory(userMinor, {
+        caption: 'My safe default story',
+      }).expect(201);
+      expect(defaulted.body.visibility).toBe('connections');
+
+      const explicit = await createStory(userMinor, {
+        caption: 'I chose public',
+        visibility: 'public',
+      }).expect(201);
+      expect(explicit.body.visibility).toBe('public');
     });
 
     it('rejects a client-supplied expiry and rejects empty, long, or invalid stories', async () => {

@@ -10,6 +10,7 @@ import {
   HealthReportDto,
   LivenessDto,
   ReadinessReportDto,
+  ReplicationReportDto,
 } from './dto/health.dto';
 import { HealthService } from './health.service';
 
@@ -70,6 +71,28 @@ export class HealthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<ReadinessReportDto> {
     const report = await this.healthService.readiness();
+    res.status(
+      report.status === 'ok' ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE,
+    );
+    return report;
+  }
+
+  /**
+   * Streaming replication status and lag. 200 when at least one streaming
+   * replica exists within the lag limit; 503 when degraded or unreachable.
+   */
+  @Get('replication')
+  @ApiOperation({
+    summary: 'Check PostgreSQL streaming replication and lag',
+    description:
+      'Returns 200 when at least one replica is streaming and lag is within the limit. Returns 503 with status "degraded" and a stable code otherwise. Read-only.',
+  })
+  @ApiOkResponse({ type: ReplicationReportDto })
+  @ApiServiceUnavailableResponse({ type: ReplicationReportDto })
+  async replication(
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<ReplicationReportDto> {
+    const report = await this.healthService.replication();
     res.status(
       report.status === 'ok' ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE,
     );
