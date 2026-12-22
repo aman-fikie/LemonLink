@@ -11,9 +11,6 @@ export const NOTIFICATION_TYPES = [
   'missed_call',
   'post_created',
   'story_created',
-  'community_requested',
-  'community_approved',
-  'community_rejected',
   'moderation_action',
 ] as const;
 

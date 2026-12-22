@@ -25,6 +25,23 @@ export class CallsRepository {
     return result.rows[0] ?? null;
   }
 
+  /**
+   * Serialize call creation for both participants. Locking in sorted user-id
+   * order prevents two concurrent calls from creating overlapping active calls
+   * and avoids lock-order deadlocks.
+   */
+  async lockCallParticipants(
+    client: DbClient,
+    a: string,
+    b: string,
+  ): Promise<void> {
+    for (const userId of [a, b].sort()) {
+      await runQuery(client, `SELECT pg_advisory_xact_lock(hashtext($1))`, [
+        `call:${userId}`,
+      ]);
+    }
+  }
+
   async insertCall(
     client: DbClient,
     input: { callerId: string; calleeId: string; type: CallType },

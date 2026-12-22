@@ -9,7 +9,7 @@ import 'application/moderation_controller.dart';
 import 'application/moderation_models.dart';
 import 'moderation_error_text.dart';
 
-/// Report form for one target: user, post, story, message, or community.
+/// Report form for one target: user, post, story, or message.
 class ReportScreen extends ConsumerStatefulWidget {
   const ReportScreen({
     super.key,
@@ -104,8 +104,6 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
         return l10n.moderationReportStoryAction;
       case ReportTargetType.message:
         return l10n.moderationReportMessageAction;
-      case ReportTargetType.community:
-        return l10n.moderationReportCommunityAction;
     }
   }
 

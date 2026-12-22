@@ -39,7 +39,6 @@ export class FakeNotificationStore {
   blocks = new Set<string>();
   connections = new Set<string>();
   conversations = new Map<string, FakeConversation>();
-  communityAdmins = new Map<string, string[]>();
   notifications = new Map<string, NotificationRecord>();
   devices = new Map<string, DeviceTokenRecord>();
   processed = new Set<string>();
@@ -87,10 +86,6 @@ export class FakeNotificationStore {
     };
     this.conversations.set(record.id, record);
     return record;
-  }
-
-  seedCommunity(communityId: string, adminIds: string[]): void {
-    this.communityAdmins.set(communityId, [...adminIds]);
   }
 
   seedOutbox(envelope: OutboxEnvelope, topic: string): FakeOutboxRow {
@@ -187,15 +182,6 @@ export class FakeNotificationsRepository {
     };
   }
 
-  async findCommunityAdminIds(
-    _client: unknown,
-    communityId: string,
-  ): Promise<string[]> {
-    return (this.store.communityAdmins.get(communityId) ?? []).filter(
-      (id) => this.store.users.get(id)?.status === 'active',
-    );
-  }
-
   async insertNotification(
     _client: unknown,
     input: CreateNotificationInput,
@@ -240,10 +226,12 @@ export class FakeNotificationsRepository {
     userId: string,
     limit: number,
     cursor: PageCursor | null,
+    excludeTypes: string[] = [],
   ): Promise<NotificationRecord[]> {
     const cursorTime = cursor ? Date.parse(cursor.createdAt) : null;
     const rows = [...this.store.notifications.values()]
       .filter((row) => row.user_id === userId)
+      .filter((row) => !excludeTypes.includes(row.type))
       .filter((row) => {
         if (!cursor || cursorTime === null) return true;
         const time = new Date(row.created_at).getTime();
@@ -264,9 +252,16 @@ export class FakeNotificationsRepository {
     return withActors;
   }
 
-  async countUnread(_client: unknown, userId: string): Promise<number> {
+  async countUnread(
+    _client: unknown,
+    userId: string,
+    excludeTypes: string[] = [],
+  ): Promise<number> {
     return [...this.store.notifications.values()].filter(
-      (row) => row.user_id === userId && row.read_at === null,
+      (row) =>
+        row.user_id === userId &&
+        row.read_at === null &&
+        !excludeTypes.includes(row.type),
     ).length;
   }
 

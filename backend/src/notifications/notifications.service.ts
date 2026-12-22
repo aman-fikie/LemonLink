@@ -42,17 +42,26 @@ export class NotificationsService {
   ): Promise<NotificationListDto> {
     const limit = query.limit ?? 20;
     const cursor = query.cursor ? decodeCursor(query.cursor) : null;
+    const excludeTypes = (query.excludeTypes ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter((value) => value.length > 0);
     const client = this.database.getPool();
     const rows = await this.repository.listNotifications(
       client,
       userId,
       limit,
       cursor,
+      excludeTypes,
     );
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
     const last = page[page.length - 1];
-    const unreadCount = await this.repository.countUnread(client, userId);
+    const unreadCount = await this.repository.countUnread(
+      client,
+      userId,
+      excludeTypes,
+    );
     return {
       items: page.map((row) => this.toDto(row)),
       nextCursor:
@@ -61,11 +70,15 @@ export class NotificationsService {
     };
   }
 
-  async unreadCount(userId: string): Promise<UnreadCountDto> {
+  async unreadCount(
+    userId: string,
+    excludeTypes: string[] = [],
+  ): Promise<UnreadCountDto> {
     return {
       unreadCount: await this.repository.countUnread(
         this.database.getPool(),
         userId,
+        excludeTypes,
       ),
     };
   }

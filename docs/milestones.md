@@ -101,10 +101,9 @@ checks pass and the result is reported.
 - Online presence shared in Redis.
 - Kafka events for message notifications.
 
-## M6 — Groups and communities
+## M6 — Groups
 
 - Group creators add only their existing connections.
-- Community creation and membership with administrator approval.
 - Roles: owner, admin, member.
 
 ## M7 — Notifications

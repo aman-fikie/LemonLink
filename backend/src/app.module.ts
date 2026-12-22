@@ -3,7 +3,6 @@ import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module';
 import { validateEnv } from './config/env.validation';
 import { CallsModule } from './calls/calls.module';
-import { CommunitiesModule } from './communities/communities.module';
 import { ConnectionsModule } from './connections/connections.module';
 import { EventsModule } from './events/events.module';
 import { GroupsModule } from './groups/groups.module';
@@ -42,7 +41,6 @@ import { ModerationModule } from './moderation/moderation.module';
     MessagingModule,
     NotificationsModule,
     GroupsModule,
-    CommunitiesModule,
     PostsModule,
     StoriesModule,
     RealtimeModule,

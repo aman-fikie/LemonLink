@@ -52,12 +52,11 @@ function isUniqueViolation(error: unknown): boolean {
  *
  * Rules from docs/architecture/backend-modules.md section 14 and
  * docs/architecture/security-architecture.md:
- * - Any active user reports users, posts, stories, messages, or communities
+ * - Any active user reports users, posts, stories, or messages
  *   that exist and are visible or reachable by the reporter.
  * - Only one open/reviewing report per reporter per target.
  * - Only platform moderators (users.role = 'moderator') list reports, change
- *   status, remove content, or suspend accounts. Community admins are not
- *   platform moderators.
+ *   status, remove content, or suspend accounts.
  * - Every moderator action is recorded in moderation_actions.
  * - Suspension revokes all sessions immediately and disconnects live sockets.
  * - Appeals are not defined in the SRS, so no appeal workflow is added.
@@ -271,12 +270,6 @@ export class ModerationService {
     }
 
     if (action === 'suspend_user') {
-      if (pre.target_type === 'community') {
-        throw new BadRequestException({
-          code: 'MODERATION_ACTION_NOT_ALLOWED',
-          message: 'Community reports cannot suspend an account',
-        });
-      }
       suspendedUserId = await this.repository.findTargetAuthor(
         this.database.getPool(),
         pre.target_type,

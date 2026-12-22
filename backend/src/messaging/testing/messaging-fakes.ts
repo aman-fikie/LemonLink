@@ -444,6 +444,49 @@ export class FakeMessagingRepository {
       deleted_at: null,
       delivered_at: input.deliveredAt,
       read_at: null,
+      metadata: null,
+    };
+    this.store.messages.set(record.id, record);
+    return { ...record };
+  }
+
+  async insertSystemMessage(
+    _client: unknown,
+    input: {
+      conversationId: string;
+      senderId: string;
+      body: string | null;
+      metadata: Record<string, unknown> | null;
+      clientEventId: string | null;
+      deliveredAt: Date | null;
+    },
+  ): Promise<MessageRecord> {
+    if (input.clientEventId) {
+      for (const message of this.store.messages.values()) {
+        if (
+          message.conversation_id === input.conversationId &&
+          message.sender_id === input.senderId &&
+          message.client_event_id === input.clientEventId
+        ) {
+          throw new DuplicateClientEventError();
+        }
+      }
+    }
+    const record: MessageRecord = {
+      id: randomUUID(),
+      conversation_id: input.conversationId,
+      sender_id: input.senderId,
+      type: 'system',
+      body: input.body,
+      media_url: null,
+      reply_to_id: null,
+      client_event_id: input.clientEventId,
+      created_at: this.store.nextTime(),
+      edited_at: null,
+      deleted_at: null,
+      delivered_at: input.deliveredAt,
+      read_at: null,
+      metadata: input.metadata ?? null,
     };
     this.store.messages.set(record.id, record);
     return { ...record };
@@ -524,13 +567,60 @@ export class FakeMessagingRepository {
     return changed;
   }
 
+  async markIncomingDeliveredForUser(
+    _client: unknown,
+    recipientId: string,
+  ): Promise<
+    Array<{ id: string; conversation_id: string; sender_id: string }>
+  > {
+    const changed: Array<{
+      id: string;
+      conversation_id: string;
+      sender_id: string;
+    }> = [];
+    for (const message of this.store.messages.values()) {
+      if (
+        message.sender_id === recipientId ||
+        message.delivered_at !== null ||
+        message.deleted_at !== null
+      ) {
+        continue;
+      }
+      const conversation = this.store.conversations.get(
+        message.conversation_id,
+      );
+      if (conversation?.type !== 'direct') {
+        continue;
+      }
+      const isMember = [...this.store.members.values()].some(
+        (member) =>
+          member.conversation_id === message.conversation_id &&
+          member.user_id === recipientId &&
+          member.left_at === null,
+      );
+      if (!isMember) {
+        continue;
+      }
+      message.delivered_at = this.store.nextTime();
+      changed.push({
+        id: message.id,
+        conversation_id: message.conversation_id,
+        sender_id: message.sender_id,
+      });
+    }
+    return changed;
+  }
+
   async markIncomingRead(
     _client: unknown,
     conversationId: string,
     readerId: string,
-    cutoff: { createdAt: string; id: string } | null,
+    cutoffMessageId: string | null,
   ): Promise<{ ids: string[]; readAt: Date }> {
-    const cutoffTime = cutoff ? Date.parse(cutoff.createdAt) : null;
+    const cutoff = cutoffMessageId
+      ? this.store.messages.get(cutoffMessageId)
+      : null;
+    const cutoffTime = cutoff ? new Date(cutoff.created_at).getTime() : null;
     const readAt = this.store.nextTime();
     const changed: string[] = [];
     for (const message of this.store.messages.values()) {

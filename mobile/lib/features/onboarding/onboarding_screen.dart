@@ -24,7 +24,7 @@ class _OnboardingSlide {
 }
 
 /// Onboarding introduction: three slides that explain Lemon Exchange,
-/// connections, and community features. Finishing or skipping marks the
+/// connections, and messaging. Finishing or skipping marks the
 /// mock onboarding state as complete and opens the welcome screen.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});

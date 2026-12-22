@@ -156,7 +156,7 @@ Operational signals to add later:
 
 Reads may go to the replica only when the feature tolerates small staleness:
 
-- Safe early candidates: other users' public profiles, community lists.
+- Safe early candidates: other users' public profiles, search results.
 - Risky: "read after write" (a user creates a post then refreshes their feed). Those reads
   must go to the primary or wait for a replay LSN.
 - Before enabling, the backend needs a second pool (`DB_REPLICA_*` environment variables),

@@ -489,7 +489,7 @@ describe('Notification event processing', () => {
     });
   });
 
-  describe('groups, calls, posts, stories, and communities', () => {
+  describe('groups, calls, posts, and stories', () => {
     it('notifies added members and removed members, but not someone who left', async () => {
       const s = makeServices();
       const group = s.store.seedConversation({
@@ -653,80 +653,6 @@ describe('Notification event processing', () => {
         );
       }
       expect(s.store.notifications.size).toBe(before);
-    });
-
-    it('notifies community admins of join requests and requester of decisions', async () => {
-      const s = makeServices();
-      const communityId = randomUUID();
-      const requestId = randomUUID();
-      s.store.seedCommunity(communityId, [userA, userC]);
-      s.store.block(userC, userB);
-
-      await s.events.processEnvelope(
-        envelope('community.membership_requested', {
-          communityId,
-          requestId,
-          userId: userB,
-          ownerId: userA,
-        }),
-      );
-      expect(notificationsFor(s.store, userA)[0]).toMatchObject({
-        type: 'community_requested',
-        actor_id: userB,
-        entity_type: 'community',
-        entity_id: communityId,
-        payload: { communityId, requestId, userId: userB },
-      });
-      expect(notificationsFor(s.store, userC)).toHaveLength(0);
-      expect(notificationsFor(s.store, userB)).toHaveLength(0);
-
-      await s.events.processEnvelope(
-        envelope('community.membership_approved', {
-          communityId,
-          requestId,
-          userId: userB,
-          reviewedBy: userA,
-        }),
-      );
-      expect(notificationsFor(s.store, userB)[0]).toMatchObject({
-        type: 'community_approved',
-        actor_id: userA,
-        entity_type: 'community',
-        entity_id: communityId,
-        payload: { communityId, requestId, reviewedBy: userA },
-      });
-
-      await s.events.processEnvelope(
-        envelope('community.membership_rejected', {
-          communityId,
-          requestId: randomUUID(),
-          userId: userD,
-          reviewedBy: userA,
-        }),
-      );
-      expect(
-        notificationsFor(s.store, userD).some(
-          (row) => row.type === 'community_rejected',
-        ),
-      ).toBe(true);
-
-      // No admin row: fall back to the owner id in the event.
-      const otherCommunity = randomUUID();
-      await s.events.processEnvelope(
-        envelope('community.membership_requested', {
-          communityId: otherCommunity,
-          requestId: randomUUID(),
-          userId: userC,
-          ownerId: userD,
-        }),
-      );
-      expect(
-        notificationsFor(s.store, userD).some(
-          (row) =>
-            row.type === 'community_requested' &&
-            row.entity_id === otherCommunity,
-        ),
-      ).toBe(true);
     });
 
     it('notifies the affected user for a moderation action with ids only', async () => {

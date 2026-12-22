@@ -552,10 +552,15 @@ describe('Realtime messaging gateway (Socket.IO)', () => {
   describe('group messaging realtime', () => {
     it('delivers group messages over REST to all online members', async () => {
       const groupId = await createGroup(userA, [userB, userC]);
-      await connect(tokens.get(userA) as string);
+      const socketA = await connect(tokens.get(userA) as string);
       const socketB = await connect(tokens.get(userB) as string);
       const socketC = await connect(tokens.get(userC) as string);
 
+      const forA = waitForEvent<MessageEventPayload>(
+        socketA,
+        'message:new',
+        (payload) => payload.conversationId === groupId,
+      );
       const forB = waitForEvent<MessageEventPayload>(
         socketB,
         'message:new',
@@ -573,7 +578,8 @@ describe('Realtime messaging gateway (Socket.IO)', () => {
       );
 
       const sent = await sendViaRest(userA, groupId, 'Selam group!');
-      const [receivedB, receivedC, updated] = await Promise.all([
+      const [receivedA, receivedB, receivedC, updated] = await Promise.all([
+        forA,
         forB,
         forC,
         updatedC,
@@ -583,6 +589,7 @@ describe('Realtime messaging gateway (Socket.IO)', () => {
         body: 'Selam group!',
         status: 'sent',
       });
+      expect(receivedA.message.id).toBe(sent.id);
       expect(receivedC.message.id).toBe(sent.id);
       expect(updated.conversationId).toBe(groupId);
     });

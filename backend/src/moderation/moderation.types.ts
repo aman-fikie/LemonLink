@@ -3,7 +3,6 @@ export const REPORT_TARGET_TYPES = [
   'post',
   'story',
   'message',
-  'community',
 ] as const;
 export type ReportTargetType = (typeof REPORT_TARGET_TYPES)[number];
 

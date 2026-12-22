@@ -11,7 +11,7 @@ Protect:
 - Account credentials and sessions.
 - Private messages, calls, and connections.
 - Personal data: email, phone, date of birth, location/device information.
-- Posts, stories, and community data, including their visibility rules.
+- Posts and stories data, including their visibility rules.
 - The ability of users to block, report, and feel safe, especially users aged 13–17.
 - Infrastructure secrets and service availability.
 
@@ -56,8 +56,6 @@ cannot use, but hiding is not security.
 
 - **Platform role** on `users.role`: `user` or `moderator`. Moderators can list and resolve
   reports and suspend accounts. Every moderator action is recorded with `reviewed_by`.
-- **Community role** in `community_members.role`: `owner`, `admin`, `member`. Scoped to one
-  community. A community admin is not a platform moderator.
 - **Group role** in `conversation_members.role`: `owner`, `admin`, `member`. Scoped to one
   group.
 
@@ -82,10 +80,6 @@ first moderator is seeded by an operator script, not by self-promotion.
 | Read post / story | Visibility allows it: public -> any active user not blocked; connections -> author or accepted connection; never a blocked pair |
 | Read feed | Only posts/stories visible to the viewer; blocked users filtered |
 | Delete/edit post or message | Owner/author only (within edit rules); moderator removal through moderation path with audit |
-| Create community | Any active user becomes owner/admin |
-| Request to join community | Any active user who is not already a member and has no pending request; community exists |
-| Approve/reject request | Community admin/owner of that community; status pending |
-| Promote/demote community admin | Community owner |
 | Block user | Any active user blocks another user (not self); full-blocking rules run immediately |
 | Report content/user | Any active user; target exists and is visible or reachable by the reporter (or at least not fabricated); one open report per target per reporter |
 | List/resolve reports, suspend accounts | Platform moderator only |
@@ -170,7 +164,7 @@ Blocking uses full-blocking behavior and is enforced across all modules through
   - Story and post visibility default to `connections` for younger users; the client warns
     before a public post.
   - The date of birth is never shown to other users. No exact age is displayed.
-- **Safety controls:** every profile, post, story, message, and community exposes report and
+- **Safety controls:** every profile, post, story, and message exposes report and
   block actions in the UI. Reports involving a minor can be prioritized by moderators
   (priority field is an optional later addition; the report reason is enough for the first
   version).

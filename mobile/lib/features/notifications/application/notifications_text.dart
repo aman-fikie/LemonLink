@@ -25,9 +25,6 @@ String notificationMessage(
     'missed_call' => l10n.notificationMissedCall(name),
     'post_created' => l10n.notificationPostCreated(name),
     'story_created' => l10n.notificationStoryCreated(name),
-    'community_requested' => l10n.notificationCommunityRequested(name),
-    'community_approved' => l10n.notificationCommunityApproved(name),
-    'community_rejected' => l10n.notificationCommunityRejected(name),
     _ => l10n.notificationGeneric,
   };
 }
@@ -78,12 +75,6 @@ String? notificationRoute(AppNotification notification) {
       return authorId == null
           ? null
           : '/stories/${Uri.encodeComponent(authorId)}';
-    case 'community_requested':
-    case 'community_approved':
-    case 'community_rejected':
-      return entityId == null
-          ? null
-          : '/communities/${Uri.encodeComponent(entityId)}';
     default:
       return null;
   }
@@ -101,10 +92,6 @@ IconData notificationIcon(String type) {
     'missed_call' => Icons.phone_missed_rounded,
     'post_created' => Icons.article_outlined,
     'story_created' => Icons.auto_awesome_outlined,
-    'community_requested' ||
-    'community_approved' ||
-    'community_rejected' =>
-      Icons.diversity_3_outlined,
     _ => Icons.notifications_none_rounded,
   };
 }

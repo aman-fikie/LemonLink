@@ -247,15 +247,24 @@ class _StoryViewerScreenState extends ConsumerState<StoryViewerScreen> {
                         ),
                       ),
                     )
-                  : Image.network(
-                      media,
-                      fit: BoxFit.contain,
-                      width: double.infinity,
-                      errorBuilder: (_, __, ___) => Center(
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          size: 48,
-                          color: scheme.onSurfaceVariant,
+                  : Center(
+                      child: AspectRatio(
+                        aspectRatio: 9 / 16,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Image.network(
+                            media,
+                            fit: BoxFit.cover,
+                            width: double.infinity,
+                            height: double.infinity,
+                            errorBuilder: (_, __, ___) => Center(
+                              child: Icon(
+                                Icons.broken_image_outlined,
+                                size: 48,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),

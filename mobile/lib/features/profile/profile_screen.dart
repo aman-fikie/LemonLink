@@ -85,6 +85,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 const SizedBox(height: 10),
                 AppButton(
+                  label: l10n.notificationsTitle,
+                  icon: Icons.notifications_none_rounded,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => context.push('/notifications'),
+                ),
+                const SizedBox(height: 10),
+                AppButton(
                   label: l10n.moderationBlockedUsersTitle,
                   icon: Icons.block_outlined,
                   variant: AppButtonVariant.secondary,

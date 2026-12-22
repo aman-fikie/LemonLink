@@ -64,6 +64,7 @@ class LemonExchange {
     required this.createdAt,
     this.message,
     this.respondedAt,
+    this.conversationId,
   });
 
   final String id;
@@ -74,6 +75,9 @@ class LemonExchange {
   final String createdAt;
   final String? message;
   final String? respondedAt;
+
+  /// Direct conversation id returned by the accept endpoint.
+  final String? conversationId;
 
   /// The other participant from the signed-in user's point of view.
   ExchangeUser get counterpart =>
@@ -93,6 +97,7 @@ class LemonExchange {
       createdAt: (json['createdAt'] as String?) ?? '',
       message: json['message'] as String?,
       respondedAt: json['respondedAt'] as String?,
+      conversationId: json['conversationId'] as String?,
     );
   }
 }

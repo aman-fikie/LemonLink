@@ -18,6 +18,11 @@ import type {
 } from '../connections/connections.types';
 import { OutboxService } from '../events/outbox.service';
 import type { OutboxEnvelope } from '../events/events.constants';
+import { MessagingRepository } from '../messaging/messaging.repository';
+import {
+  FakeMessagingRepository,
+  FakeMessagingStore,
+} from '../messaging/testing/messaging-fakes';
 import { LemonExchangeRepository } from './lemon-exchange.repository';
 import { PendingExchangeExistsError } from './lemon-exchange.repository';
 import type {
@@ -466,6 +471,8 @@ const exchangeRepository = new FakeLemonExchangeRepository(store);
 const connectionsRepository = new FakeConnectionsRepository(store);
 const outbox = new FakeOutboxService(store);
 const database = new FakeDatabaseService(store);
+const messagingStore = new FakeMessagingStore();
+const messagingRepository = new FakeMessagingRepository(messagingStore);
 const redis = { ping: jest.fn() };
 const kafka = { ping: jest.fn() };
 
@@ -497,6 +504,8 @@ describe('Lemon Exchange and Connections HTTP endpoints', () => {
       .useValue(exchangeRepository)
       .overrideProvider(ConnectionsRepository)
       .useValue(connectionsRepository)
+      .overrideProvider(MessagingRepository)
+      .useValue(messagingRepository)
       .overrideProvider(OutboxService)
       .useValue(outbox)
       .compile();
@@ -521,6 +530,7 @@ describe('Lemon Exchange and Connections HTTP endpoints', () => {
     store.exchanges.clear();
     store.connections.clear();
     store.events = [];
+    messagingStore.reset();
     outbox.failNext = false;
 
     authRepository.addUser({ id: userA, username: 'mekdes_alemu' });
@@ -877,6 +887,10 @@ describe('Lemon Exchange and Connections HTTP endpoints', () => {
         direction: 'incoming',
       });
       expect(typeof accepted.body.respondedAt).toBe('string');
+      // Acceptance also creates the private conversation for the pair.
+      expect(typeof accepted.body.conversationId).toBe('string');
+      expect(messagingStore.conversations.size).toBe(1);
+      expect(messagingStore.members.size).toBe(2);
 
       // Exactly one connection row exists for the normalized pair.
       expect(store.connections.size).toBe(1);
@@ -967,7 +981,9 @@ describe('Lemon Exchange and Connections HTTP endpoints', () => {
 
       const again = await acceptExchange(userB, sent.body.id).expect(200);
       expect(again.body.status).toBe('accepted');
+      expect(again.body.conversationId).toBe(results[0].body.conversationId);
       expect(store.connections.size).toBe(1);
+      expect(messagingStore.conversations.size).toBe(1);
 
       const tokenB = await tokenFor(userB);
       const connections = await request(app.getHttpServer())

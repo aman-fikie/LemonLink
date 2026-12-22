@@ -15,6 +15,9 @@ import 'package:lemonlink/features/auth/application/token_store.dart';
 import 'package:lemonlink/features/exchange/application/exchange_api.dart';
 import 'package:lemonlink/features/exchange/application/exchange_controller.dart';
 import 'package:lemonlink/features/exchange/application/exchange_models.dart';
+import 'package:lemonlink/features/messaging/application/calls_api.dart';
+import 'package:lemonlink/features/messaging/application/calls_controller.dart';
+import 'package:lemonlink/features/messaging/application/calls_models.dart';
 import 'package:lemonlink/features/messaging/application/messaging_api.dart';
 import 'package:lemonlink/features/messaging/application/messaging_controller.dart';
 import 'package:lemonlink/features/messaging/application/messaging_models.dart';
@@ -225,6 +228,7 @@ class FakeMessagingApi implements MessagingApi {
   Object? deleteError;
   Object? openError;
   int markReadCalls = 0;
+  final List<String?> sentClientEventIds = [];
   int _sentCounter = 0;
   final List<String> calls = [];
 
@@ -315,6 +319,7 @@ class FakeMessagingApi implements MessagingApi {
     String? clientEventId,
   }) async {
     calls.add('send:$body');
+    sentClientEventIds.add(clientEventId);
     if (sendError != null) {
       throw sendError!;
     }
@@ -358,7 +363,8 @@ class FakeMessagingApi implements MessagingApi {
   }
 
   @override
-  Future<ChatMessage> deleteMessage(String accessToken, String messageId) async {
+  Future<ChatMessage> deleteMessage(
+      String accessToken, String messageId) async {
     calls.add('delete:$messageId');
     if (deleteError != null) {
       throw deleteError!;
@@ -376,6 +382,12 @@ class FakeRealtimeClient implements MessagingRealtimeClient {
       StreamController<RealtimeEvent>.broadcast();
   bool _connected = false;
   int connectCalls = 0;
+  Future<Map<String, dynamic>> Function(
+    String event,
+    Map<String, dynamic> payload,
+  )? onAck;
+  final List<String> ackEvents = [];
+  final List<Map<String, dynamic>> ackPayloads = [];
 
   @override
   Stream<RealtimeEvent> get events => _controller.stream;
@@ -400,6 +412,21 @@ class FakeRealtimeClient implements MessagingRealtimeClient {
 
   @override
   void send(String event, Map<String, dynamic> payload) {}
+
+  @override
+  Future<Map<String, dynamic>> sendWithAck(
+    String event,
+    Map<String, dynamic> payload, {
+    Duration timeout = const Duration(seconds: 12),
+  }) {
+    ackEvents.add(event);
+    ackPayloads.add(payload);
+    final handler = onAck;
+    if (handler != null) {
+      return handler(event, payload);
+    }
+    return Future<Map<String, dynamic>>.error(const RealtimeSendException());
+  }
 
   @override
   void dispose() {
@@ -483,10 +510,66 @@ ChatMessage _message({
   );
 }
 
+class FakeCallsApi implements CallsApi {
+  final List<String> declinedIds = [];
+
+  CallInfo _call(String callId, {String status = 'ringing'}) => CallInfo(
+        id: callId,
+        callerId: 'user-dawit',
+        calleeId: 'user-selam',
+        type: 'video',
+        status: status,
+        startedAt: '2026-12-17T12:00:00.000Z',
+      );
+
+  @override
+  Future<CallInfo> getCall(String accessToken, String callId) async =>
+      _call(callId);
+
+  @override
+  Future<CallInfo> declineCall(String accessToken, String callId) async {
+    declinedIds.add(callId);
+    return _call(callId, status: 'declined');
+  }
+
+  @override
+  Future<CallInfo> acceptCall(String accessToken, String callId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<CallInfo> cancelCall(String accessToken, String callId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<CallInfo> createCall(
+    String accessToken, {
+    required String calleeId,
+    required String type,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<CallInfo> endCall(
+    String accessToken,
+    String callId, {
+    String reason = 'ended',
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<CallInfo> failCall(String accessToken, String callId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<TurnCredentials> getTurnCredentials(String accessToken) =>
+      throw UnimplementedError();
+}
+
 Widget _app({
   required FakeMessagingApi api,
   required FakeRealtimeClient realtime,
   FakeExchangeApi? exchangeApi,
+  CallsApi? callsApi,
   ThemeMode themeMode = ThemeMode.dark,
   Locale? locale,
 }) {
@@ -500,6 +583,7 @@ Widget _app({
       ),
       messagingApiProvider.overrideWithValue(api),
       realtimeClientProvider.overrideWithValue(realtime),
+      callsApiProvider.overrideWithValue(callsApi ?? FakeCallsApi()),
       exchangeApiProvider.overrideWithValue(exchangeApi ?? FakeExchangeApi()),
       profileApiProvider.overrideWithValue(FakeProfileApi()),
       profileImagePickerProvider.overrideWithValue(_NoopImagePicker()),
@@ -539,7 +623,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Conversation list', () {
-    testWidgets('shows conversations with last message, unread count, and online dot', (
+    testWidgets(
+        'shows conversations with last message, unread count, and online dot', (
       tester,
     ) async {
       _setPhoneViewport(tester);
@@ -555,7 +640,8 @@ void main() {
       expect(find.text('Online'), findsNothing);
     });
 
-    testWidgets('shows the empty state and opens a new chat with a connection', (
+    testWidgets('shows the empty state and opens a new chat with a connection',
+        (
       tester,
     ) async {
       _setPhoneViewport(tester);
@@ -611,7 +697,8 @@ void main() {
 
       expect(find.text('Could not load conversations'), findsOneWidget);
       expect(
-        find.text('Could not reach the server. Check your connection and try again.'),
+        find.text(
+            'Could not reach the server. Check your connection and try again.'),
         findsOneWidget,
       );
 
@@ -639,7 +726,8 @@ void main() {
       expect(find.text('Connection lost. Reconnecting...'), findsNothing);
     });
 
-    testWidgets('updates presence and silently reloads on conversation events', (
+    testWidgets('updates presence and silently reloads on conversation events',
+        (
       tester,
     ) async {
       _setPhoneViewport(tester);
@@ -680,7 +768,9 @@ void main() {
           ),
         ];
 
-    testWidgets('shows history, marks incoming messages read, and shows sent indicator', (
+    testWidgets(
+        'shows history, marks incoming messages read, and shows sent indicator',
+        (
       tester,
     ) async {
       _setPhoneViewport(tester);
@@ -738,11 +828,102 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Could not reach the server. Check your connection and try again.'),
+        find.text(
+            'Could not reach the server. Check your connection and try again.'),
         findsOneWidget,
       );
       expect(find.text('Will fail'), findsOneWidget);
+      expect(find.byTooltip('Not sent. Tap to retry.'), findsOneWidget);
       await _flushSnackBar(tester);
+    });
+
+    testWidgets('retries a failed message with the same clientEventId', (
+      tester,
+    ) async {
+      _setPhoneViewport(tester);
+      final api = FakeMessagingApi(
+        conversations: [_conversation()],
+        messages: history(),
+        sendError: const AuthApiException(AuthError.network),
+      );
+      final realtime = FakeRealtimeClient();
+      await tester.pumpWidget(_app(api: api, realtime: realtime));
+      await _openChat(tester);
+
+      await tester.enterText(find.byType(TextFormField), 'Will retry');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Not sent. Tap to retry.'), findsOneWidget);
+      expect(find.text('Type a message...'), findsOneWidget);
+
+      api.sendError = null;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+
+      expect(
+        api.calls.where((call) => call == 'send:Will retry').length,
+        2,
+      );
+      expect(api.sentClientEventIds.length, 2);
+      expect(
+        api.sentClientEventIds[0],
+        isNotEmpty,
+      );
+      expect(api.sentClientEventIds[0], api.sentClientEventIds[1]);
+      expect(find.byTooltip('Not sent. Tap to retry.'), findsNothing);
+      expect(find.text('Will retry'), findsOneWidget);
+      expect(find.byTooltip('Sent'), findsWidgets);
+    });
+
+    testWidgets('sends over Socket.IO and uses the ack without REST fallback', (
+      tester,
+    ) async {
+      _setPhoneViewport(tester);
+      final api = FakeMessagingApi(
+        conversations: [_conversation()],
+        messages: history(),
+      );
+      final realtime = FakeRealtimeClient()
+        ..onAck = (event, payload) async {
+          return <String, dynamic>{
+            'ok': true,
+            'data': {
+              'id': 'socket-message-1',
+              'conversationId': 'conv-1',
+              'sender': {
+                'id': 'user-selam',
+                'username': 'selam',
+                'displayName': 'Selam Tadesse',
+              },
+              'type': 'text',
+              'body': payload['body'],
+              'deleted': false,
+              'createdAt': '2026-12-17T12:00:00.000Z',
+              'status': 'delivered',
+              'clientEventId': payload['clientEventId'],
+            },
+          };
+        };
+      await tester.pumpWidget(_app(api: api, realtime: realtime));
+      await _openChat(tester);
+
+      await tester.enterText(find.byType(TextFormField), 'Socket hello');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+
+      expect(realtime.ackEvents, contains('message:send'));
+      final payload = realtime.ackPayloads.last;
+      expect(payload['conversationId'], 'conv-1');
+      expect(payload['body'], 'Socket hello');
+      expect(payload['clientEventId'], isNotEmpty);
+      expect(
+        api.calls.where((call) => call.startsWith('send:')),
+        isEmpty,
+      );
+      expect(find.text('Socket hello'), findsOneWidget);
+      expect(find.byTooltip('Delivered'), findsWidgets);
     });
 
     testWidgets('updates delivery and read indicators from realtime events', (
@@ -781,7 +962,9 @@ void main() {
       expect(find.byTooltip('Delivered'), findsNothing);
     });
 
-    testWidgets('shows incoming realtime messages with Unicode text and marks them read', (
+    testWidgets(
+        'shows incoming realtime messages with Unicode text and marks them read',
+        (
       tester,
     ) async {
       _setPhoneViewport(tester);
@@ -903,7 +1086,8 @@ void main() {
             sender: index.isEven ? _dawitSender : _selamSender,
             body: 'History message number $index',
             status: MessageDeliveryStatus.read,
-            createdAt: '2026-12-17T10:${index.toString().padLeft(2, '0')}:00.000Z',
+            createdAt:
+                '2026-12-17T10:${index.toString().padLeft(2, '0')}:00.000Z',
           ),
       ];
       final api = FakeMessagingApi(
@@ -978,6 +1162,43 @@ void main() {
       expect(find.text('መስመር ላይ'), findsOneWidget);
       expect(find.text('መልእክት ይጻፉ...'), findsOneWidget);
       expect(find.text('Selam! Are you coming?'), findsOneWidget);
+    });
+  });
+
+  group('Incoming calls', () {
+    testWidgets('opens incoming call screen from home and declines', (
+      tester,
+    ) async {
+      _setPhoneViewport(tester);
+      final api = FakeMessagingApi(conversations: [_conversation()]);
+      final realtime = FakeRealtimeClient();
+      final callsApi = FakeCallsApi();
+      await tester.pumpWidget(
+        _app(api: api, realtime: realtime, callsApi: callsApi),
+      );
+      await tester.pump(const Duration(milliseconds: 1700));
+      await tester.pumpAndSettle();
+      expect(find.text('Home'), findsWidgets);
+
+      realtime.emit(
+        const RealtimeCallIncoming(
+          callId: 'call-1',
+          callerId: 'user-dawit',
+          type: 'video',
+          callerUsername: 'dawit_kebede',
+          callerDisplayName: 'Dawit Kebede',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Incoming video call'), findsOneWidget);
+      expect(find.text('Dawit Kebede'), findsOneWidget);
+      await tester.tap(find.byTooltip('Decline call'));
+      await tester.pumpAndSettle();
+
+      expect(callsApi.declinedIds, ['call-1']);
+      expect(find.text('Incoming video call'), findsNothing);
+      expect(find.text('Home'), findsWidgets);
     });
   });
 

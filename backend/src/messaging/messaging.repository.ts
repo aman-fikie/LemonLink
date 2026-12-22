@@ -37,7 +37,8 @@ const MEMBER_COLUMNS = `
 
 const MESSAGE_COLUMNS = `
   id, conversation_id, sender_id, type, body, media_url, reply_to_id,
-  client_event_id, created_at, edited_at, deleted_at, delivered_at, read_at
+  client_event_id, created_at, edited_at, deleted_at, delivered_at, read_at,
+  metadata
 `;
 
 const MESSAGE_WITH_SENDER_SELECT = `
@@ -55,6 +56,7 @@ const MESSAGE_WITH_SENDER_SELECT = `
     m.deleted_at,
     m.delivered_at,
     m.read_at,
+    m.metadata,
     u.username AS sender_username,
     p.display_name AS sender_display_name,
     p.avatar_url AS sender_avatar_url
@@ -371,6 +373,46 @@ export class MessagingRepository {
     }
   }
 
+  async insertSystemMessage(
+    client: DbClient,
+    input: {
+      conversationId: string;
+      senderId: string;
+      body: string | null;
+      metadata: Record<string, unknown> | null;
+      clientEventId: string | null;
+      deliveredAt: Date | null;
+    },
+  ): Promise<MessageRecord> {
+    try {
+      const result = await runQuery<MessageRecord>(
+        client,
+        `INSERT INTO messages
+           (conversation_id, sender_id, type, body, metadata, client_event_id, delivered_at)
+         VALUES ($1, $2, 'system', $3, $4::jsonb, $5, $6)
+         RETURNING ${MESSAGE_COLUMNS}`,
+        [
+          input.conversationId,
+          input.senderId,
+          input.body,
+          input.metadata ? JSON.stringify(input.metadata) : null,
+          input.clientEventId,
+          input.deliveredAt,
+        ],
+      );
+      return result.rows[0];
+    } catch (error) {
+      const info = dbError(error);
+      if (
+        info.code === '23505' &&
+        info.constraint === 'messages_client_event_unique'
+      ) {
+        throw new DuplicateClientEventError();
+      }
+      throw error;
+    }
+  }
+
   async findMessageByClientEvent(
     client: DbClient,
     conversationId: string,
@@ -468,6 +510,39 @@ export class MessagingRepository {
   }
 
   /**
+   * Mark all undelivered direct messages addressed to this user delivered.
+   * Called when a socket connects so offline-queued messages get receipts.
+   */
+  async markIncomingDeliveredForUser(
+    client: DbClient,
+    recipientId: string,
+  ): Promise<
+    Array<{ id: string; conversation_id: string; sender_id: string }>
+  > {
+    const result = await runQuery<{
+      id: string;
+      conversation_id: string;
+      sender_id: string;
+    }>(
+      client,
+      `UPDATE messages m
+       SET delivered_at = now()
+       FROM conversation_members me
+       JOIN conversations c ON c.id = me.conversation_id
+       WHERE me.conversation_id = m.conversation_id
+         AND me.user_id = $1
+         AND me.left_at IS NULL
+         AND c.type = 'direct'
+         AND m.sender_id <> $1
+         AND m.delivered_at IS NULL
+         AND m.deleted_at IS NULL
+       RETURNING m.id, m.conversation_id, m.sender_id`,
+      [recipientId],
+    );
+    return result.rows;
+  }
+
+  /**
    * Mark incoming messages read (up to the cutoff when provided). Returns the
    * changed ids and the receipt timestamp.
    */
@@ -475,7 +550,7 @@ export class MessagingRepository {
     client: DbClient,
     conversationId: string,
     readerId: string,
-    cutoff: { createdAt: string; id: string } | null,
+    cutoffMessageId: string | null,
   ): Promise<{ ids: string[]; readAt: Date }> {
     const result = await runQuery<{ id: string; read_at: Date | string }>(
       client,
@@ -486,11 +561,15 @@ export class MessagingRepository {
          AND read_at IS NULL
          AND deleted_at IS NULL
          AND (
-           $3::timestamptz IS NULL
-           OR (created_at, id) <= ($3::timestamptz, $4::uuid)
+           $3::uuid IS NULL
+           OR (created_at, id) <= (
+             SELECT anchor.created_at, anchor.id
+             FROM messages anchor
+             WHERE anchor.id = $3::uuid
+           )
          )
        RETURNING id, read_at`,
-      [conversationId, readerId, cutoff?.createdAt ?? null, cutoff?.id ?? null],
+      [conversationId, readerId, cutoffMessageId],
     );
     const readAt = result.rows[0]?.read_at
       ? new Date(result.rows[0].read_at)

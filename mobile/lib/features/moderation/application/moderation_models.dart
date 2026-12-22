@@ -4,8 +4,7 @@ enum ReportTargetType {
   user('user', 'User'),
   post('post', 'Post'),
   story('story', 'Story'),
-  message('message', 'Message'),
-  community('community', 'Community');
+  message('message', 'Message');
 
   const ReportTargetType(this.wire, this.label);
   final String wire;

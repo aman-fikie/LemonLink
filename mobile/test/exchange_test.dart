@@ -13,6 +13,11 @@ import 'package:lemonlink/features/auth/application/token_store.dart';
 import 'package:lemonlink/features/exchange/application/exchange_api.dart';
 import 'package:lemonlink/features/exchange/application/exchange_controller.dart';
 import 'package:lemonlink/features/exchange/application/exchange_models.dart';
+import 'package:lemonlink/features/messaging/application/messaging_api.dart';
+import 'package:lemonlink/features/messaging/application/messaging_controller.dart';
+import 'package:lemonlink/features/messaging/application/messaging_models.dart';
+import 'package:lemonlink/features/messaging/application/messaging_realtime.dart';
+import 'package:lemonlink/features/messaging/application/realtime_client.dart';
 import 'package:lemonlink/features/profile/application/profile_api.dart';
 import 'package:lemonlink/features/profile/application/profile_controller.dart';
 import 'package:lemonlink/features/profile/application/profile_image_picker.dart';
@@ -84,6 +89,10 @@ class TestAuthApi implements AuthApi {
 }
 
 class FakeProfileApi implements ProfileApi {
+  FakeProfileApi({this.connected = false});
+
+  final bool connected;
+
   static const _me = MyProfile(
     id: 'user-selam',
     username: 'selam',
@@ -130,8 +139,115 @@ class FakeProfileApi implements ProfileApi {
       username: username,
       displayName: 'Dawit Kebede',
       bio: 'Coffee and community.',
+      isConnected: connected,
+      canMessage: connected,
     );
   }
+}
+
+class FakeChatMessagingApi implements MessagingApi {
+  final List<String> openedUserIds = [];
+
+  Conversation _conversation(String id) => const Conversation(
+        id: 'conv-1',
+        otherUser: MessagingUser(
+          id: 'user-dawit',
+          username: 'dawit_kebede',
+          displayName: 'Dawit Kebede',
+        ),
+        createdAt: '2026-12-17T10:00:00.000Z',
+        updatedAt: '2026-12-17T10:00:00.000Z',
+      );
+
+  @override
+  Future<ConversationPage> getConversations(
+    String accessToken, {
+    int limit = 20,
+    String? cursor,
+  }) async =>
+      const ConversationPage(items: []);
+
+  @override
+  Future<Conversation> openDirectConversation(
+    String accessToken,
+    String userId,
+  ) async {
+    openedUserIds.add(userId);
+    return _conversation('conv-1');
+  }
+
+  @override
+  Future<Conversation> getConversation(
+    String accessToken,
+    String conversationId,
+  ) async =>
+      _conversation(conversationId);
+
+  @override
+  Future<MessagePage> getMessages(
+    String accessToken,
+    String conversationId, {
+    int limit = 30,
+    String? cursor,
+  }) async =>
+      const MessagePage(items: []);
+
+  @override
+  Future<ChatMessage> sendMessage(
+    String accessToken,
+    String conversationId, {
+    required String body,
+    String? clientEventId,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ReadReceipt> markRead(
+    String accessToken,
+    String conversationId, {
+    String? lastReadMessageId,
+  }) async =>
+      ReadReceipt(
+        conversationId: conversationId,
+        readerId: 'user-selam',
+        readAt: '2026-12-17T12:00:00.000Z',
+        messageIds: const [],
+      );
+
+  @override
+  Future<ChatMessage> deleteMessage(String accessToken, String messageId) =>
+      throw UnimplementedError();
+}
+
+class FakeRealtimeClient implements MessagingRealtimeClient {
+  bool _connected = false;
+
+  @override
+  Stream<RealtimeEvent> get events => const Stream.empty();
+
+  @override
+  bool get isConnected => _connected;
+
+  @override
+  Future<void> connect(String accessToken) async => _connected = true;
+
+  @override
+  void disconnect() => _connected = false;
+
+  @override
+  void send(String event, Map<String, dynamic> payload) {}
+
+  @override
+  Future<Map<String, dynamic>> sendWithAck(
+    String event,
+    Map<String, dynamic> payload, {
+    Duration timeout = const Duration(seconds: 12),
+  }) {
+    return Future<Map<String, dynamic>>.error(const RealtimeSendException());
+  }
+
+  @override
+  void dispose() => _connected = false;
 }
 
 class _NoopImagePicker implements ProfileImagePicker {
@@ -174,9 +290,8 @@ LemonExchange _exchange({
     recipient: recipient,
     message: message,
     createdAt: createdAt,
-    respondedAt: status == ExchangeStatus.pending
-        ? null
-        : '2026-12-17T11:00:00.000Z',
+    respondedAt:
+        status == ExchangeStatus.pending ? null : '2026-12-17T11:00:00.000Z',
   );
 }
 
@@ -222,6 +337,7 @@ class FakeExchangeApi implements ExchangeApi {
             message: old.message,
             createdAt: old.createdAt,
             respondedAt: '2026-12-17T11:00:00.000Z',
+            conversationId: status == ExchangeStatus.accepted ? 'conv-1' : null,
           );
           list[i] = updated;
           return updated;
@@ -235,9 +351,8 @@ class FakeExchangeApi implements ExchangeApi {
       throw StateError('Exchange $id not found in fake');
     }
     if (createConnection) {
-      final other = updated.sender.id == _selam.id
-          ? updated.recipient
-          : updated.sender;
+      final other =
+          updated.sender.id == _selam.id ? updated.recipient : updated.sender;
       if (!connections.any((c) => c.user.id == other.id)) {
         connections.add(
           UserConnection(
@@ -344,6 +459,8 @@ Widget _app({
   required FakeExchangeApi api,
   ThemeMode themeMode = ThemeMode.dark,
   Locale? locale,
+  FakeProfileApi? profileApi,
+  FakeChatMessagingApi? messagingApi,
 }) {
   return ProviderScope(
     overrides: [
@@ -354,7 +471,11 @@ Widget _app({
         ),
       ),
       exchangeApiProvider.overrideWithValue(api),
-      profileApiProvider.overrideWithValue(FakeProfileApi()),
+      messagingApiProvider.overrideWithValue(
+        messagingApi ?? FakeChatMessagingApi(),
+      ),
+      realtimeClientProvider.overrideWithValue(FakeRealtimeClient()),
+      profileApiProvider.overrideWithValue(profileApi ?? FakeProfileApi()),
       profileImagePickerProvider.overrideWithValue(_NoopImagePicker()),
       localeProvider.overrideWith((ref) => locale),
       themeModeProvider.overrideWith((ref) => themeMode),
@@ -386,7 +507,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Lemon Exchange screen', () {
-    testWidgets('shows incoming requests and accepts a lemon', (tester) async {
+    testWidgets('accepts a lemon and opens the private chat immediately', (
+      tester,
+    ) async {
       _setPhoneViewport(tester);
       final api = FakeExchangeApi(
         incoming: [
@@ -398,7 +521,8 @@ void main() {
           ),
         ],
       );
-      await tester.pumpWidget(_app(api: api));
+      final messagingApi = FakeChatMessagingApi();
+      await tester.pumpWidget(_app(api: api, messagingApi: messagingApi));
       await _openExchange(tester);
 
       expect(find.text('Lemon Exchange'), findsOneWidget);
@@ -413,10 +537,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(api.calls, contains('accept:ex-1'));
+      // The accepted exchange returns a conversation id and the chat opens.
+      expect(find.text('Say hello'), findsOneWidget);
+      expect(
+        find.text('Send the first message to start the conversation.'),
+        findsOneWidget,
+      );
+      expect(
+          find.text('Lemon accepted. You are now connected.'), findsOneWidget);
+      await _flushSnackBar(tester);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(find.text('Accepted'), findsOneWidget);
       expect(find.text('Accept'), findsNothing);
-      expect(find.text('Lemon accepted. You are now connected.'), findsOneWidget);
-      await _flushSnackBar(tester);
 
       // The new connection appears in the Connections tab.
       await tester.tap(find.text('Connections'));
@@ -515,7 +649,8 @@ void main() {
 
       expect(find.text('Could not load your exchanges.'), findsOneWidget);
       expect(
-        find.text('Could not reach the server. Check your connection and try again.'),
+        find.text(
+            'Could not reach the server. Check your connection and try again.'),
         findsOneWidget,
       );
 
@@ -552,7 +687,8 @@ void main() {
       await _flushSnackBar(tester);
     });
 
-    testWidgets('shows connection list, opens profile, and removes connection', (
+    testWidgets('shows connection list, opens profile, and removes connection',
+        (
       tester,
     ) async {
       _setPhoneViewport(tester);
@@ -577,13 +713,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Dawit Kebede'), findsOneWidget);
 
+      // The connection card has a direct chat action.
+      expect(find.byTooltip('Open chat'), findsOneWidget);
+
       // Tapping the card opens the public profile.
       await tester.tap(find.text('Dawit Kebede'));
       await tester.pumpAndSettle();
       expect(find.text('@dawit_kebede'), findsOneWidget);
       expect(find.text('Coffee and community.'), findsOneWidget);
       expect(find.text('Send a Lemon'), findsOneWidget);
+      expect(find.text('Send Message'), findsNothing);
 
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Connections'));
+      await tester.pumpAndSettle();
+
+      // Opening the chat from the connections list calls the real API path.
+      await tester.tap(find.byTooltip('Open chat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Say hello'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tap(find.text('Connections'));
@@ -678,6 +827,59 @@ void main() {
         findsOneWidget,
       );
       await _flushSnackBar(tester);
+    });
+
+    testWidgets('shows Send Message for a connected user and opens their chat',
+        (
+      tester,
+    ) async {
+      _setPhoneViewport(tester);
+      final messagingApi = FakeChatMessagingApi();
+      final container = ProviderContainer(
+        overrides: [
+          authApiProvider.overrideWithValue(TestAuthApi()),
+          tokenStoreProvider.overrideWithValue(
+            TestTokenStore(
+              const AuthTokens(
+                accessToken: 'access-1',
+                refreshToken: 'refresh-1',
+              ),
+            ),
+          ),
+          exchangeApiProvider.overrideWithValue(FakeExchangeApi()),
+          messagingApiProvider.overrideWithValue(messagingApi),
+          realtimeClientProvider.overrideWithValue(FakeRealtimeClient()),
+          profileApiProvider.overrideWithValue(FakeProfileApi(connected: true)),
+          profileImagePickerProvider.overrideWithValue(_NoopImagePicker()),
+          localeProvider.overrideWith((ref) => null),
+          themeModeProvider.overrideWith((ref) => ThemeMode.dark),
+        ],
+      );
+      addTearDown(container.dispose);
+      final GoRouter router = container.read(appRouterProvider);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const LemonLinkApp(),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 1700));
+      await tester.pumpAndSettle();
+      router.go('/profile/dawit_kebede');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dawit Kebede'), findsOneWidget);
+      expect(find.text('Send Message'), findsOneWidget);
+      expect(find.text('Send a Lemon'), findsNothing);
+
+      await tester.tap(find.text('Send Message'));
+      await tester.pumpAndSettle();
+      expect(messagingApi.openedUserIds, contains('user-dawit'));
+      expect(find.text('Say hello'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Dawit Kebede'), findsOneWidget);
     });
 
     testWidgets('keeps the sheet open and shows the error when sending fails', (

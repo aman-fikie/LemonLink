@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/application/auth_controller.dart';
+import '../../auth/application/auth_api.dart';
+import '../../auth/application/auth_models.dart';
 import 'messaging_api.dart';
 import 'messaging_models.dart';
 import 'messaging_realtime.dart';
@@ -24,9 +26,11 @@ final conversationListControllerProvider = StateNotifierProvider.autoDispose<
 
 final chatControllerProvider = StateNotifierProvider.autoDispose
     .family<ChatController, ChatState, String>((ref, conversationId) {
+  final user = ref.watch(authControllerProvider).user;
   return ChatController(
     conversationId: conversationId,
-    currentUserId: ref.watch(authControllerProvider).user?.id ?? '',
+    currentUserId: user?.id ?? '',
+    currentUser: user,
     api: ref.watch(messagingApiProvider),
     auth: ref.watch(authControllerProvider.notifier),
     realtime: ref.watch(messagingRealtimeProvider),
@@ -243,10 +247,16 @@ class ChatController extends StateNotifier<ChatState> {
   ChatController({
     required this.conversationId,
     required String currentUserId,
+    AuthUser? currentUser,
     required MessagingApi api,
     required AuthController auth,
     required MessagingRealtimeManager realtime,
   })  : _userId = currentUserId,
+        _sender = MessageSender(
+          id: currentUserId,
+          username: currentUser?.username ?? '',
+          displayName: currentUser?.displayName ?? '',
+        ),
         _api = api,
         _auth = auth,
         _realtime = realtime,
@@ -256,12 +266,14 @@ class ChatController extends StateNotifier<ChatState> {
 
   final String conversationId;
   final String _userId;
+  final MessageSender _sender;
   final MessagingApi _api;
   final AuthController _auth;
   final MessagingRealtimeManager _realtime;
   StreamSubscription<RealtimeEvent>? _subscription;
   final Random _random = Random();
   bool _markingRead = false;
+  bool _pendingRead = false;
 
   Future<void> load() => _fetch(showLoading: true);
 
@@ -309,9 +321,18 @@ class ChatController extends StateNotifier<ChatState> {
 
   List<ChatMessage> _mergeMessages(List<ChatMessage> fetched) {
     final ids = fetched.map((message) => message.id).toSet();
+    final eventIds = fetched
+        .map((message) => message.clientEventId)
+        .whereType<String>()
+        .toSet();
     final merged = [
       ...fetched,
-      ...state.messages.where((message) => !ids.contains(message.id)),
+      ...state.messages.where(
+        (message) =>
+            !ids.contains(message.id) &&
+            (message.clientEventId == null ||
+                !eventIds.contains(message.clientEventId)),
+      ),
     ];
     merged.sort((a, b) {
       final diff = _timeOf(b.createdAt).compareTo(_timeOf(a.createdAt));
@@ -358,35 +379,150 @@ class ChatController extends StateNotifier<ChatState> {
   }
 
   /// Sends a text message. Returns null on success or the error object.
+  ///
+  /// The message is shown immediately in a sending state. It is sent over
+  /// Socket.IO when connected, with an idempotent REST fallback when the
+  /// socket cannot acknowledge. A failed message stays in the list and can
+  /// be retried with the same clientEventId.
   Future<Object?> sendMessage(String text) async {
     final body = text.trim();
     if (body.isEmpty || state.sending) {
       return null;
     }
-    state = state.copyWith(sending: true);
     final eventId =
-        'app-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
+        'app-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(0x7fffffff)}';
+    final local = ChatMessage(
+      id: 'local:$eventId',
+      conversationId: conversationId,
+      sender: _sender,
+      body: body,
+      createdAt: DateTime.now().toUtc().toIso8601String(),
+      status: MessageDeliveryStatus.sending,
+      clientEventId: eventId,
+    );
+    state = state.copyWith(
+      sending: true,
+      messages: [local, ...state.messages],
+    );
+    return _deliver(local, body, eventId);
+  }
+
+  /// Retries a failed optimistic message with its original clientEventId so a
+  /// message that reached the server is not duplicated.
+  Future<Object?> retryMessage(ChatMessage message) async {
+    final eventId = message.clientEventId;
+    final body = message.body?.trim() ?? '';
+    if (!message.isLocal ||
+        message.status != MessageDeliveryStatus.failed ||
+        eventId == null ||
+        eventId.isEmpty ||
+        body.isEmpty ||
+        state.sending) {
+      return null;
+    }
+    final retrying = message.withStatus(MessageDeliveryStatus.sending);
+    state = state.copyWith(
+      sending: true,
+      messages: [
+        for (final item in state.messages)
+          if (item.id == message.id) retrying else item,
+      ],
+    );
+    return _deliver(retrying, body, eventId);
+  }
+
+  Future<Object?> _deliver(
+    ChatMessage local,
+    String body,
+    String eventId,
+  ) async {
     try {
-      final message = await _auth.withAccessToken(
-        (token) => _api.sendMessage(
-          token,
-          conversationId,
-          body: body,
-          clientEventId: eventId,
-        ),
-      );
+      ChatMessage? message;
+      if (_realtime.isConnected) {
+        try {
+          final ack = await _realtime.client.sendWithAck(
+            'message:send',
+            {
+              'conversationId': conversationId,
+              'body': body,
+              'clientEventId': eventId,
+            },
+          );
+          if (ack['ok'] == true) {
+            final data = ack['data'];
+            if (data is Map) {
+              message = ChatMessage.fromJson(Map<String, dynamic>.from(data));
+            }
+          } else {
+            throw _socketError(ack['error']);
+          }
+        } on RealtimeSendException {
+          // Transport failed or timed out: REST is idempotent by clientEventId.
+          message = await _sendViaRest(body, eventId);
+        }
+      } else {
+        message = await _sendViaRest(body, eventId);
+      }
       if (!mounted) {
         return null;
       }
-      _insertMessage(message);
+      if (message != null) {
+        _upsertServerMessage(message);
+      }
       state = state.copyWith(sending: false);
       return null;
     } catch (error) {
-      if (mounted) {
-        state = state.copyWith(sending: false);
+      if (!mounted) {
+        return error;
       }
+      _setLocalStatus(local.id, MessageDeliveryStatus.failed);
+      state = state.copyWith(sending: false);
       return error;
     }
+  }
+
+  Future<ChatMessage> _sendViaRest(String body, String eventId) {
+    return _auth.withAccessToken(
+      (token) => _api.sendMessage(
+        token,
+        conversationId,
+        body: body,
+        clientEventId: eventId,
+      ),
+    );
+  }
+
+  AuthApiException _socketError(Object? raw) {
+    String? code;
+    String? message;
+    if (raw is Map) {
+      final value = raw['code'];
+      if (value is String) code = value;
+      final text = raw['message'];
+      if (text is String) message = text;
+    }
+    final error = switch (code) {
+      'TOKEN_EXPIRED' ||
+      'SESSION_REVOKED' ||
+      'UNAUTHORIZED' ||
+      'INVALID_TOKEN' =>
+        AuthError.sessionExpired,
+      'VALIDATION_ERROR' => AuthError.validation,
+      _ => AuthError.unknown,
+    };
+    return AuthApiException(error, code: code, message: message);
+  }
+
+  void _setLocalStatus(String messageId, MessageDeliveryStatus status) {
+    if (!mounted) {
+      return;
+    }
+    state = state.copyWith(
+      messages: [
+        for (final item in state.messages)
+          if (item.id == messageId) item.withStatus(status) else item,
+      ],
+    );
   }
 
   /// Deletes one of my messages (tombstone). Returns null on success or the
@@ -434,6 +570,7 @@ class ChatController extends StateNotifier<ChatState> {
 
   Future<void> _markRead() async {
     if (_markingRead) {
+      _pendingRead = true;
       return;
     }
     _markingRead = true;
@@ -445,15 +582,32 @@ class ChatController extends StateNotifier<ChatState> {
       // Read receipts retry on the next incoming message or screen reload.
     } finally {
       _markingRead = false;
+      if (_pendingRead && mounted) {
+        _pendingRead = false;
+        unawaited(_markRead());
+      }
     }
   }
 
-  void _insertMessage(ChatMessage message) {
-    if (state.messages.any((existing) => existing.id == message.id)) {
+  void _upsertServerMessage(ChatMessage message) {
+    if (!mounted) {
       return;
     }
+    final index = state.messages.indexWhere(
+      (existing) =>
+          existing.id == message.id ||
+          (message.clientEventId != null &&
+              existing.clientEventId == message.clientEventId &&
+              existing.isMine(_userId)),
+    );
+    final next = [...state.messages];
+    if (index >= 0) {
+      next[index] = message;
+    } else {
+      next.insert(0, message);
+    }
     state = state.copyWith(
-      messages: [message, ...state.messages],
+      messages: next,
       conversation: _conversationWithLastMessage(state.conversation, message),
     );
   }
@@ -540,10 +694,15 @@ class ChatController extends StateNotifier<ChatState> {
         if (conversationId != this.conversationId) {
           return;
         }
-        if (state.messages.any((existing) => existing.id == message.id)) {
-          return;
+        final alreadyExists = state.messages.any(
+          (existing) =>
+              existing.id == message.id ||
+              (message.clientEventId != null &&
+                  existing.clientEventId == message.clientEventId),
+        );
+        if (!alreadyExists) {
+          _upsertServerMessage(message);
         }
-        _insertMessage(message);
         if (!message.isMine(_userId) && !message.deleted) {
           unawaited(_markRead());
         }

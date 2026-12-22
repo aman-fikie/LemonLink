@@ -7,7 +7,6 @@ import {
 import type { Consumer, Producer } from 'kafkajs';
 import {
   CALL_EVENTS_TOPIC,
-  COMMUNITY_EVENTS_TOPIC,
   CONNECTION_EVENTS_TOPIC,
   CONTENT_EVENTS_TOPIC,
   MESSAGING_EVENTS_TOPIC,
@@ -90,7 +89,6 @@ export class NotificationKafkaConsumer
     return [
       CONNECTION_EVENTS_TOPIC,
       MESSAGING_EVENTS_TOPIC,
-      COMMUNITY_EVENTS_TOPIC,
       CALL_EVENTS_TOPIC,
       CONTENT_EVENTS_TOPIC,
       MODERATION_EVENTS_TOPIC,

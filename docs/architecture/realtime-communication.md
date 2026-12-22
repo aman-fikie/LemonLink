@@ -100,7 +100,6 @@ the local demo and replication factor 1. Names are constants in one TypeScript f
 | `connection.events` | sorted user pair | Connections, Lemon Exchange | `exchange.requested`, `exchange.accepted`, `exchange.declined`, `exchange.cancelled`, `connection.created`, `connection.removed`, `user.blocked`, `user.unblocked` | notifications-worker, cache invalidator |
 | `messaging.events` | `conversationId` | Messaging, Groups | `message.created`, `message.deleted`, `group.created`, `group.member_added`, `group.member_removed` | notifications-worker |
 | `content.events` | `authorId` | Posts, Stories | `post.created`, `post.updated`, `post.deleted`, `story.created`, `story.expired` | notifications-worker, feed-cache invalidator |
-| `community.events` | `communityId` | Communities | `community.membership_requested`, `community.membership_approved`, `community.membership_rejected` | notifications-worker |
 | `call.events` | `callId` | Calls | `call.initiated`, `call.answered`, `call.ended`, `call.missed` | notifications-worker (missed call notice), call audit |
 | `moderation.events` | `targetType:targetId` | Moderation | `report.created`, `moderation.action_taken` | audit logger (later), notifications-worker if action affects a user |
 
@@ -171,7 +170,7 @@ option later if publishing becomes heavy.
 
 | Consumer group | Subscribes to | Work |
 | --- | --- | --- |
-| `notifications-worker` | connection, messaging, community, call events | Create `notifications` rows for recipients (not the actor, not blocked users), emit `notification:new` over Socket.IO |
+| `notifications-worker` | connection, messaging, call events | Create `notifications` rows for recipients (not the actor, not blocked users), emit `notification:new` over Socket.IO |
 | `push-worker` | new notification rows via `notifications` polling or a notification event | Send APNs / UnifiedPush push messages to registered device tokens, retry failures |
 | `cache-worker` | connection, content events | Delete affected Redis cache keys (feed, profile cards) |
 | `audit-worker` (later) | moderation, call events | Append lightweight audit records for moderation actions and call summaries |

@@ -163,6 +163,7 @@ export class ProfilesService {
   }
 
   private toPublicDto(profile: PublicProfileRecord): PublicProfileDto {
+    const connected = profile.is_connected === true;
     return {
       id: profile.user_id,
       username: profile.username,
@@ -170,6 +171,10 @@ export class ProfilesService {
       bio: profile.bio,
       avatarUrl: profile.avatar_url,
       coverUrl: profile.cover_url,
+      isConnected: connected,
+      // Blocked profiles never reach this mapping (they return 404), so an
+      // accepted connection is the remaining requirement for messaging.
+      canMessage: connected,
     };
   }
 

@@ -30,6 +30,7 @@ import {
 } from './messaging.repository';
 import type {
   ConversationListRecord,
+  ConversationRecord,
   MessageRecord,
   MessageWithSenderRecord,
 } from './messaging.types';
@@ -91,35 +92,11 @@ export class MessagingService {
         throw this.connectionRequired();
       }
 
-      const directKey = pairKey(userId, otherUserId);
-      let conversation = await this.repository.findDirectByKey(
+      const conversation = await this.ensureDirectConversationInTransaction(
         client,
-        directKey,
+        userId,
+        otherUserId,
       );
-      if (!conversation) {
-        const inserted = await this.repository.insertDirectConversation(
-          client,
-          { createdBy: userId, directKey },
-        );
-        if (inserted) {
-          conversation = inserted;
-          await this.repository.insertMember(client, conversation.id, userId);
-          await this.repository.insertMember(
-            client,
-            conversation.id,
-            otherUserId,
-          );
-        } else {
-          // A concurrent request created the same direct conversation first.
-          conversation = await this.repository.findDirectByKey(
-            client,
-            directKey,
-          );
-        }
-      }
-      if (!conversation) {
-        throw this.conversationNotFound();
-      }
 
       const detail = await this.repository.findConversationDetail(
         client,
@@ -133,6 +110,48 @@ export class MessagingService {
     });
 
     return this.mapConversation(row);
+  }
+
+  /**
+   * Create or retrieve the single direct conversation for a user pair inside
+   * a caller-owned transaction. Idempotent: the direct_key unique constraint
+   * prevents duplicate conversations when the same pair is opened repeatedly
+   * or concurrently.
+   */
+  async ensureDirectConversationInTransaction(
+    client: DbClient,
+    a: string,
+    b: string,
+  ): Promise<ConversationRecord> {
+    const directKey = pairKey(a, b);
+    let conversation = await this.repository.findDirectByKey(client, directKey);
+    if (!conversation) {
+      const inserted = await this.repository.insertDirectConversation(client, {
+        createdBy: a,
+        directKey,
+      });
+      if (inserted) {
+        conversation = inserted;
+      } else {
+        // A concurrent request created the same direct conversation first.
+        conversation = await this.repository.findDirectByKey(client, directKey);
+      }
+    }
+    if (!conversation) {
+      throw this.conversationNotFound();
+    }
+    await this.repository.insertMember(client, conversation.id, a);
+    await this.repository.insertMember(client, conversation.id, b);
+    return conversation;
+  }
+
+  /** Retrieve the existing direct conversation id for a pair, if any. */
+  async findDirectConversationInTransaction(
+    client: DbClient,
+    a: string,
+    b: string,
+  ): Promise<ConversationRecord | null> {
+    return this.repository.findDirectByKey(client, pairKey(a, b));
   }
 
   async listConversations(
@@ -496,7 +515,7 @@ export class MessagingService {
         throw this.conversationNotFound();
       }
 
-      let cutoff: { createdAt: string; id: string } | null = null;
+      let cutoffMessageId: string | null = null;
       if (dto.lastReadMessageId) {
         const anchor = await this.repository.findMessageById(
           client,
@@ -505,14 +524,16 @@ export class MessagingService {
         if (!anchor || anchor.conversation_id !== conversationId) {
           throw this.messageNotFound();
         }
-        cutoff = { createdAt: isoString(anchor.created_at), id: anchor.id };
+        // Pass the id so PostgreSQL compares against the full-precision
+        // stored timestamp instead of a millisecond-truncated JS Date.
+        cutoffMessageId = anchor.id;
       }
 
       const updated = await this.repository.markIncomingRead(
         client,
         conversationId,
         userId,
-        cutoff,
+        cutoffMessageId,
       );
       await this.repository.markMemberReadAt(client, conversationId, userId);
       return {
@@ -777,6 +798,40 @@ export class MessagingService {
     return this.repository.findActiveConversationIds(userId);
   }
 
+  /**
+   * Gateway helper: when a user's socket connects, mark all direct messages
+   * that were waiting for them as delivered and notify the senders.
+   */
+  async markIncomingDeliveredOnConnect(userId: string): Promise<void> {
+    const rows = await this.database.withTransaction(async (client) =>
+      this.repository.markIncomingDeliveredForUser(client, userId),
+    );
+    if (rows.length === 0) {
+      return;
+    }
+    const deliveredAt = new Date().toISOString();
+    const grouped = new Map<string, string[]>();
+    for (const row of rows) {
+      const ids = grouped.get(row.conversation_id) ?? [];
+      ids.push(row.id);
+      grouped.set(row.conversation_id, ids);
+    }
+    for (const [conversationId, messageIds] of grouped) {
+      const first = rows.find((row) => row.conversation_id === conversationId);
+      if (!first) {
+        continue;
+      }
+      this.bus.publish({
+        type: 'messages.delivered',
+        conversationId,
+        readerId: userId,
+        otherUserId: first.sender_id,
+        messageIds,
+        deliveredAt,
+      });
+    }
+  }
+
   private async assertDirectConversationAccess(
     client: DbClient,
     userId: string,
@@ -918,6 +973,89 @@ export class MessagingService {
       readAt: row.read_at ? isoString(row.read_at) : null,
       status,
       clientEventId: row.client_event_id,
+      metadata: row.metadata ?? null,
     };
+  }
+
+  /** Map a persisted message row to the API DTO. */
+  toMessageDto(row: MessageWithSenderRecord): MessageDto {
+    return this.mapMessage(row);
+  }
+
+  /**
+   * Insert a system message (for example a call-history item) inside a caller-owned
+   * transaction. Idempotent by clientEventId: a repeated call returns the existing row.
+   */
+  async createSystemMessageInTransaction(
+    client: DbClient,
+    input: {
+      conversationId: string;
+      senderId: string;
+      body: string | null;
+      metadata?: Record<string, unknown> | null;
+      clientEventId?: string | null;
+      deliveredAt?: Date | null;
+    },
+  ): Promise<{ row: MessageWithSenderRecord; created: boolean }> {
+    if (input.clientEventId) {
+      const existing = await this.repository.findMessageByClientEvent(
+        client,
+        input.conversationId,
+        input.senderId,
+        input.clientEventId,
+      );
+      if (existing) {
+        const row = await this.repository.findMessageWithSender(
+          client,
+          existing.id,
+        );
+        if (!row) {
+          throw this.messageNotFound();
+        }
+        return { row, created: false };
+      }
+    }
+
+    let inserted: MessageRecord;
+    try {
+      inserted = await this.repository.insertSystemMessage(client, {
+        conversationId: input.conversationId,
+        senderId: input.senderId,
+        body: input.body,
+        metadata: input.metadata ?? null,
+        clientEventId: input.clientEventId ?? null,
+        deliveredAt: input.deliveredAt ?? null,
+      });
+    } catch (error) {
+      if (
+        error instanceof DuplicateClientEventError &&
+        input.clientEventId
+      ) {
+        const existing = await this.repository.findMessageByClientEvent(
+          client,
+          input.conversationId,
+          input.senderId,
+          input.clientEventId,
+        );
+        if (existing) {
+          const row = await this.repository.findMessageWithSender(
+            client,
+            existing.id,
+          );
+          if (!row) {
+            throw this.messageNotFound();
+          }
+          return { row, created: false };
+        }
+      }
+      throw error;
+    }
+
+    await this.repository.touchConversation(client, input.conversationId);
+    const row = await this.repository.findMessageWithSender(client, inserted.id);
+    if (!row) {
+      throw this.messageNotFound();
+    }
+    return { row, created: true };
   }
 }

@@ -7,7 +7,7 @@ infrastructure that already exists.
 ## 1. Purpose and scope
 
 LEMONLINK is a mobile social application for Android and iOS. Users connect, share posts
-and 24-hour stories, message their connections, join communities, and make one-to-one audio
+and 24-hour stories, message their connections, and make one-to-one audio
 and video calls. The app supports Amharic and English. The minimum age is 13+.
 
 This document describes the full path from the Flutter app to the NestJS API, the data
@@ -116,7 +116,7 @@ The existing mobile shell is unverified. This limitation stays until a Flutter S
 `flutter pub get`, `flutter gen-l10n`, and `flutter test`.
 
 Feature folders in `mobile/lib/features/` will follow the backend domains (auth, profile,
-connections, messages, groups, calls, posts, stories, communities, notifications, safety).
+connections, messages, groups, calls, posts, stories, notifications, safety).
 
 ## 5. Edge: Nginx reverse proxy
 
@@ -142,7 +142,7 @@ buffers traffic. See `scaling-strategy.md` for limits and the third-instance pro
 NestJS runs as a modular monolith. Planned feature modules:
 
 Authentication, Users, Profiles, Connections, Lemon Exchange, Messaging, Groups, Calls,
-Posts, Stories, Communities, Notifications, Moderation.
+Posts, Stories, Notifications, Moderation.
 
 Shared parts (not feature modules):
 
@@ -218,7 +218,7 @@ sequenceDiagram
 
 | Store | Role | Why |
 | --- | --- | --- |
-| PostgreSQL primary | Durable system of record: users, posts, messages, communities, reports, etc. | Relational data with strong consistency and transactions |
+| PostgreSQL primary | Durable system of record: users, posts, messages, groups, reports, etc. | Relational data with strong consistency and transactions |
 | PostgreSQL replica | Hot standby, streaming WAL from the primary; can serve read-only queries | Durability copy and read scaling path; manual failover only |
 | Redis | Cache-aside for hot reads, shared online presence, Socket.IO adapter, short-lived call state | Low-latency shared state across stateless instances |
 | Kafka | Durable event log for notifications, feeds, moderation, call events and other async work | Events survive restarts and are processed by one consumer group member at a time |

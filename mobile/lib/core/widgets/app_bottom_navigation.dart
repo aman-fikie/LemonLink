@@ -9,11 +9,16 @@ class AppNavDestination {
     required this.label,
     required this.icon,
     this.selectedIcon,
+    this.badgeCount = 0,
   });
 
   final String label;
   final IconData icon;
   final IconData? selectedIcon;
+
+  /// Unread badge shown on the destination icon. Values above 99 render as
+  /// "99+".
+  final int badgeCount;
 }
 
 /// Center action of [AppBottomNavigation] (the raised "Lemon" button in the
@@ -75,6 +80,7 @@ class AppBottomNavigation extends StatelessWidget {
             destination: destinations[i],
             isSelected: currentIndex == i,
             onTap: () => onDestinationSelected(i),
+            badgeCount: destinations[i].badgeCount,
           ),
         ),
       );
@@ -100,11 +106,13 @@ class _NavDestinationItem extends StatelessWidget {
     required this.destination,
     required this.isSelected,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final AppNavDestination destination;
   final bool isSelected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -128,12 +136,41 @@ class _NavDestinationItem extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  isSelected
-                      ? (destination.selectedIcon ?? destination.icon)
-                      : destination.icon,
-                  size: 24,
-                  color: color,
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(
+                      isSelected
+                          ? (destination.selectedIcon ?? destination.icon)
+                          : destination.icon,
+                      size: 24,
+                      color: color,
+                    ),
+                    if (badgeCount > 0)
+                      Positioned(
+                        right: -8,
+                        top: -4,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 16),
+                          height: 16,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.error,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            badgeCount > 99 ? '99+' : '$badgeCount',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onError,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                              height: 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Text(

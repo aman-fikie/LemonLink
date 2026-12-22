@@ -76,7 +76,12 @@ export class ProfilesRepository {
          p.display_name,
          p.bio,
          p.avatar_url,
-         p.cover_url
+         p.cover_url,
+         EXISTS (
+           SELECT 1 FROM connections c
+           WHERE (c.user_low_id = $1 AND c.user_high_id = u.id)
+              OR (c.user_low_id = u.id AND c.user_high_id = $1)
+         ) AS is_connected
        FROM users u
        JOIN profiles p ON p.user_id = u.id
        WHERE u.username = $2

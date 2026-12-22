@@ -98,7 +98,11 @@ class NotificationsController extends StateNotifier<NotificationsState> {
     }
     try {
       final page = await _auth.withAccessToken(
-        (token) => _api.getNotifications(token, limit: 20),
+        (token) => _api.getNotifications(
+          token,
+          limit: 20,
+          excludeTypes: const ['message_received'],
+        ),
       );
       if (!mounted) return;
       state = state.copyWith(
@@ -132,7 +136,12 @@ class NotificationsController extends StateNotifier<NotificationsState> {
     state = state.copyWith(loadingMore: true);
     try {
       final page = await _auth.withAccessToken(
-        (token) => _api.getNotifications(token, limit: 20, cursor: cursor),
+        (token) => _api.getNotifications(
+          token,
+          limit: 20,
+          cursor: cursor,
+          excludeTypes: const ['message_received'],
+        ),
       );
       if (!mounted) return;
       final known = state.items.map((item) => item.id).toSet();
@@ -235,6 +244,7 @@ class NotificationsController extends StateNotifier<NotificationsState> {
     if (!mounted) return;
     if (event is! RealtimeNotificationNew) return;
     final notification = event.notification;
+    if (notification.type == 'message_received') return;
     if (state.items.any((item) => item.id == notification.id)) {
       return;
     }

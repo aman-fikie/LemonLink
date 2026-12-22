@@ -31,6 +31,16 @@ export class ListNotificationsQueryDto {
   @IsString()
   @MaxLength(512)
   cursor?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Comma-separated notification types to exclude from the result and unread count.',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(512)
+  excludeTypes?: string;
 }
 
 export class NotificationActorDto {
@@ -63,9 +73,6 @@ export class NotificationDto {
       'missed_call',
       'post_created',
       'story_created',
-      'community_requested',
-      'community_approved',
-      'community_rejected',
     ],
   })
   type!: string;

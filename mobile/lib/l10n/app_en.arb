@@ -24,7 +24,7 @@
   "onboarding2Title": "Connect with your community",
   "onboarding2Body": "Find people you know, send a Lemon Exchange, and build trusted cultural connections.",
   "onboarding3Title": "Share, chat, and celebrate",
-  "onboarding3Body": "Post moments and 24-hour stories, message your connections, and join communities approved by their admins.",
+  "onboarding3Body": "Post moments and 24-hour stories, and message your connections.",
   "onboardingAmharicLine": "ሎሚ መስጠት አክብሮትን ያሳያል — ተቀባይ ሲሆን ብቻ ግንኙነት ይጀምራል",
   "getStarted": "Get Started",
   "welcomeTitle": "Welcome to LEMONLINK",
@@ -191,6 +191,8 @@
   "exchangeStatusDeclined": "Declined",
   "exchangeStatusCancelled": "Cancelled",
   "sendLemonButton": "Send a Lemon",
+  "profileMessageButton": "Send Message",
+  "openChatTooltip": "Open chat",
   "sendLemonTitle": "Send a lemon to {name}",
   "@sendLemonTitle": {
     "placeholders": {
@@ -335,66 +337,6 @@
   "storiesLoadFailed": "Could not load stories.",
   "previousStory": "Previous story",
   "nextStory": "Next story",
-  "communitiesTitle": "Communities",
-  "communitiesSubtitle": "Find a community and request to join",
-  "communitiesSearchHint": "Search communities",
-  "communitiesEmptyTitle": "No communities found",
-  "communitiesEmptyMessage": "Create a community or try another search.",
-  "communitiesLoading": "Loading communities...",
-  "communitiesLoadFailed": "Could not load communities.",
-  "newCommunityButton": "New community",
-  "createCommunityTitle": "Create community",
-  "communityNameLabel": "Name",
-  "communityNameHint": "For example, Addis Coffee Lovers",
-  "communityDescriptionLabel": "Description",
-  "communityDescriptionHint": "What is this community about?",
-  "communityCategoryLabel": "Category",
-  "communityCategoryHint": "For example, Culture",
-  "createCommunitySubmit": "Create community",
-  "communityCreateFailed": "Could not create the community.",
-  "communityDetailsTitle": "Community details",
-  "communityDetailsLoadFailed": "Could not load this community.",
-  "communityJoinButton": "Request to join",
-  "communityJoinPending": "Your join request is pending approval.",
-  "communityJoinRejected": "Your join request was rejected. You can request again.",
-  "communityJoinRequestedSuccess": "Join request sent.",
-  "communityJoinRequestFailed": "Could not send the join request.",
-  "communityLeaveButton": "Leave community",
-  "communityLeaveTitle": "Leave community?",
-  "communityLeaveConfirm": "You will lose access to member-only content in this community.",
-  "communityLeaveSuccess": "You left the community.",
-  "communityOwnerCannotLeave": "The owner cannot leave yet. Ownership transfer is not available.",
-  "communityRoleOwner": "Owner",
-  "communityRoleAdmin": "Admin",
-  "communityRoleMember": "Member",
-  "communityMembersTitle": "Members",
-  "communityMemberOnlyTitle": "Members only",
-  "communityMemberOnlyLocked": "Only approved members can see the member list and member-only content.",
-  "communityJoinRequestsTitle": "Join requests",
-  "communityNoJoinRequests": "No pending join requests.",
-  "communityApproveButton": "Approve",
-  "communityRejectButton": "Reject",
-  "communityRequestApprovedSuccess": "Request approved.",
-  "communityRequestRejectedSuccess": "Request rejected.",
-  "communityRequestActionFailed": "Could not update the request.",
-  "communityMakeAdmin": "Make admin",
-  "communityMakeMember": "Make member",
-  "communityRemoveMember": "Remove from community",
-  "communityRemoveMemberTitle": "Remove member?",
-  "communityRemoveMemberConfirm": "They will lose access to member-only content.",
-  "communityRemoveButton": "Remove",
-  "communityMemberRemovedSuccess": "Member removed.",
-  "communityRoleUpdatedSuccess": "Role updated.",
-  "errorCommunityNotFound": "This community is not available.",
-  "errorCommunityForbidden": "You do not have permission to do that in this community.",
-  "errorCommunityMemberNotFound": "This member was not found in the community.",
-  "errorCommunityRequestNotFound": "This join request was not found.",
-  "errorCommunityMembershipRequired": "Only approved members can access this content.",
-  "errorCommunityAlreadyMember": "You are already a member of this community.",
-  "errorCommunityRequestPending": "You already have a pending request for this community.",
-  "errorCommunityRequestNotPending": "This request has already been reviewed.",
-  "errorCommunityNameTaken": "This community name is already used.",
-  "errorCommunityOwnerCannotLeave": "The community owner cannot leave yet.",
   "notificationsTitle": "Notifications",
   "notificationsMarkAllRead": "Mark all read",
   "notificationsEmptyTitle": "No notifications yet",
@@ -493,30 +435,6 @@
       }
     }
   },
-  "notificationCommunityRequested": "{name} asked to join your community.",
-  "@notificationCommunityRequested": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "notificationCommunityApproved": "{name} approved your request to join a community.",
-  "@notificationCommunityApproved": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "notificationCommunityRejected": "{name} declined your request to join a community.",
-  "@notificationCommunityRejected": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "errorNotificationNotFound": "This notification was not found.",
   "errorDeviceNotFound": "This push device was not found.",
   "moderationReportTitle": "Report",
@@ -544,7 +462,6 @@
   "moderationReportPostAction": "Report post",
   "moderationReportStoryAction": "Report story",
   "moderationReportMessageAction": "Report message",
-  "moderationReportCommunityAction": "Report community",
   "moderationBlockUserAction": "Block user",
   "moderationBlockAuthorAction": "Block author",
   "moderationBlockOwnerAction": "Block owner",
@@ -676,6 +593,12 @@
   "errorCallNotFound": "This call was not found.",
   "errorCallForbidden": "You cannot join this call.",
   "errorCallInvalidState": "This call has already ended.",
+  "callPermissionDenied": "Microphone or camera permission was denied. Allow access to make calls.",
+  "callMediaUnavailable": "No microphone or camera is available for this call.",
+  "callConnectionFailed": "Could not connect the call. Check your connection and try again.",
+  "callCloseButton": "Close",
+  "messageStatusSending": "Sending",
+  "messageStatusFailed": "Not sent. Tap to retry.",
   "postContentRequired": "Add text or a photo before posting.",
   "storyContentRequired": "Add a caption or a photo before sharing.",
   "minorPublicWarningTitle": "Share with everyone?",

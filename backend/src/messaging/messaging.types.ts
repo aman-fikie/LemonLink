@@ -38,6 +38,7 @@ export interface MessageRecord {
   deleted_at: Date | string | null;
   delivered_at: Date | string | null;
   read_at: Date | string | null;
+  metadata: Record<string, unknown> | null;
 }
 
 /** Conversation row joined with the other member's public card and summary. */

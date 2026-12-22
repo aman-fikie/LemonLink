@@ -173,24 +173,6 @@ export class NotificationsRepository {
     };
   }
 
-  /** Owners and admins of a community, active users only. */
-  async findCommunityAdminIds(
-    client: DbClient,
-    communityId: string,
-  ): Promise<string[]> {
-    const result = await runQuery<{ user_id: string }>(
-      client,
-      `SELECT cm.user_id
-       FROM community_members cm
-       JOIN users u ON u.id = cm.user_id
-       WHERE cm.community_id = $1
-         AND cm.role IN ('owner', 'admin')
-         AND u.status = 'active'`,
-      [communityId],
-    );
-    return result.rows.map((row) => row.user_id);
-  }
-
   async insertNotification(
     client: DbClient,
     input: CreateNotificationInput,
@@ -235,17 +217,28 @@ export class NotificationsRepository {
     userId: string,
     limit: number,
     cursor: PageCursor | null,
+    excludeTypes: string[] = [],
   ): Promise<NotificationRecord[]> {
     const values: unknown[] = [userId, limit + 1];
+    let paramIndex = 3;
+    let typeSql = '';
+    if (excludeTypes.length > 0) {
+      values.push(excludeTypes);
+      typeSql = ` AND NOT (n.type = ANY($${paramIndex}::text[]))`;
+      paramIndex += 1;
+    }
     let cursorSql = '';
     if (cursor) {
       values.push(cursor.createdAt, cursor.id);
-      cursorSql = ` AND (n.created_at, n.id) < ($3::timestamptz, $4::uuid)`;
+      cursorSql = ` AND (n.created_at, n.id) < ($${paramIndex}::timestamptz, $${
+        paramIndex + 1
+      }::uuid)`;
+      paramIndex += 2;
     }
     const result = await runQuery<NotificationRecord>(
       client,
       `${NOTIFICATION_SELECT}
-       WHERE n.user_id = $1${cursorSql}
+       WHERE n.user_id = $1${typeSql}${cursorSql}
        ORDER BY n.created_at DESC, n.id DESC
        LIMIT $2`,
       values,
@@ -253,13 +246,23 @@ export class NotificationsRepository {
     return result.rows;
   }
 
-  async countUnread(client: DbClient, userId: string): Promise<number> {
+  async countUnread(
+    client: DbClient,
+    userId: string,
+    excludeTypes: string[] = [],
+  ): Promise<number> {
+    const values: unknown[] = [userId];
+    let typeSql = '';
+    if (excludeTypes.length > 0) {
+      values.push(excludeTypes);
+      typeSql = ` AND NOT (type = ANY($2::text[]))`;
+    }
     const result = await runQuery<{ count: number }>(
       client,
       `SELECT count(*)::int AS count
        FROM notifications
-       WHERE user_id = $1 AND read_at IS NULL`,
-      [userId],
+       WHERE user_id = $1 AND read_at IS NULL${typeSql}`,
+      values,
     );
     return result.rows[0]?.count ?? 0;
   }

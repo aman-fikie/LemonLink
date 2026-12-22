@@ -94,6 +94,20 @@ export class PublicProfileDto {
       'Cover image URL when set. Cover upload is not implemented yet.',
   })
   coverUrl!: string | null;
+
+  @ApiProperty({
+    example: false,
+    description:
+      'True when the signed-in user and this user have an accepted connection.',
+  })
+  isConnected!: boolean;
+
+  @ApiProperty({
+    example: false,
+    description:
+      'True when the signed-in user may open a private conversation with this user. Depends on an accepted connection and no block in either direction.',
+  })
+  canMessage!: boolean;
 }
 
 export class OwnProfileDto extends PublicProfileDto {

@@ -102,12 +102,6 @@ class _DiscoverPeopleScreenState extends ConsumerState<DiscoverPeopleScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () => context.push('/communities'),
-            icon: const Icon(Icons.diversity_3_rounded),
-            label: Text(l10n.communitiesTitle),
-          ),
           const SizedBox(height: 16),
           Expanded(child: _Results(state: state, l10n: l10n)),
         ],

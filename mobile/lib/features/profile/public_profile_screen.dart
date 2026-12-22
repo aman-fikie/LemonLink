@@ -10,6 +10,7 @@ import '../moderation/moderation_actions.dart';
 import 'application/profile_controller.dart';
 import 'profile_error_text.dart';
 import 'widgets/profile_content.dart';
+import 'widgets/send_message_button.dart';
 
 /// Public profile screen for another registered user (FR-08, FR-09, FR-11).
 ///
@@ -55,10 +56,15 @@ class PublicProfileScreen extends ConsumerWidget {
         action: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SendLemonButton(
-              recipientId: profile.id,
-              recipientName: profile.displayName,
-            ),
+            // Connected users can message each other. Others get the Lemon
+            // Exchange action instead; blocked profiles never reach this view.
+            if (profile.canMessage)
+              SendMessageButton(userId: profile.id)
+            else
+              SendLemonButton(
+                recipientId: profile.id,
+                recipientName: profile.displayName,
+              ),
             const SizedBox(height: 10),
             Row(
               children: [

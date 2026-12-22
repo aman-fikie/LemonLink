@@ -53,7 +53,6 @@ flowchart LR
     Posts --> Media
     Stories --> Connections
     Stories --> Media
-    Communities --> Users
     Notifications --> Users
     Moderation --> Users
     Moderation --> Blocks
@@ -408,47 +407,7 @@ Messaging).
 **Kafka events produced:** `story.created`, `story.expired`.
 **Product rule enforced:** expires after 24 hours; Public / Connections-only visibility.
 
-## 12. Communities
-
-**Purpose:** interest communities with administrator-approved membership.
-
-**Responsibilities**
-
-- Create a community; the creator becomes its first administrator (`owner`). A community
-  needs a name, description, optional avatar, and category.
-- Users request to join. A request is `pending` until an administrator of that community
-  approves or rejects it. There is no self-join endpoint.
-- Approved membership is stored in `community_members` with role `admin` or `member`.
-  Owners/admins can promote members to admin, remove members, or approve pending requests.
-- A user can have only one pending request per community (partial unique index) and cannot
-  request again while already a member.
-- Blocked users: blocked pairs do not see each other in member lists; requests from a user
-  who is blocked by an administrator can still be handled by another administrator.
-- Community content/feeds are not part of the approved requirements. A community in this
-  phase is membership and administration only.
-
-**Owns:** `communities`, `community_membership_requests`, `community_members`.
-**Depends on:** Users, Blocks.
-
-**Planned endpoints**
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| POST | `/communities` | Create community (creator is owner/admin) |
-| GET | `/communities?q=&cursor=` | List/search communities |
-| GET | `/communities/:id` | Community details and my membership state |
-| POST | `/communities/:id/join-requests` | Request membership |
-| GET | `/communities/:id/join-requests?status=pending` | List requests (community admin) |
-| POST | `/communities/join-requests/:id/approve` | Approve request (community admin) |
-| POST | `/communities/join-requests/:id/reject` | Reject request (community admin) |
-| DELETE | `/communities/:id/members/:userId` | Leave community or remove member (admin) |
-| PATCH | `/communities/:id/members/:userId/role` | Promote/demote admin (owner) |
-
-**Kafka events produced:** `community.membership_requested`, `community.membership_approved`,
-`community.membership_rejected`.
-**Product rule enforced:** membership requires administrator approval.
-
-## 13. Notifications
+## 12. Notifications
 
 **Purpose:** tell users about events they care about, in-app and by device push.
 
@@ -484,13 +443,11 @@ Messaging).
 | GET | `/notifications/unread-count` | Unread badge count |
 
 **Events consumed:** `exchange.requested`, `exchange.accepted`, `connection.created`,
-`message.created`, `group.member_added`, `group.member_removed`,
-`community.membership_requested`, `community.membership_approved`,
-`community.membership_rejected`, `call.missed`.
+`message.created`, `group.member_added`, `group.member_removed`, `call.missed`.
 **Events produced:** none required.
 **Product rule enforced:** in-app and push delivery.
 
-## 14. Moderation
+## 13. Moderation
 
 **Purpose:** reporting, blocking, and platform moderation (safety).
 
@@ -501,13 +458,12 @@ Messaging).
   hides posts, stories, profiles, and search results in both directions, and blocks
   messages and calls in both directions. Block checks are enforced in every read and
   write path, not only in the UI.
-- **Reports:** a user can report another user, a post, a story, a message, or a community
+- **Reports:** a user can report another user, a post, a story, or a message
   with a reason and optional details. Duplicate open reports by the same reporter on the
   same target are rejected.
 - **Platform moderation:** users with platform role `moderator` list open reports, change
   status (`open`, `reviewing`, `resolved`, `dismissed`), and can suspend accounts through
-  Users. Community-level admins are scoped to their own community and are not platform
-  moderators.
+  Users.
 - **Audit:** reports keep reporter, target reference, status, reviewer, and timestamps.
   Moderator actions are logged with the acting moderator id.
 - Moderation publishes events for the notification consumer when action affects a user.
@@ -532,7 +488,7 @@ paths.
 **Events produced:** `user.blocked`, `user.unblocked`, `report.created`,
 `moderation.action_taken`.
 
-## 15. Cross-cutting HTTP rules
+## 14. Cross-cutting HTTP rules
 
 - All protected endpoints require a valid access token; public endpoints are only register
   and login.
@@ -545,9 +501,9 @@ paths.
   not create two connections. Sending the same Socket.IO event with a duplicate client
   message id is ignored.
 
-## 16. Implementation order suggestion
+## 15. Implementation order suggestion
 
 The recommended order follows dependencies: shared foundation, Auth + Users + Profiles,
-Lemon Exchange + Connections + Blocks, Messaging + realtime, Posts + Stories, Groups +
-Communities, Notifications + Kafka consumers, Calls + TURN, then moderation and polish.
+Lemon Exchange + Connections + Blocks, Messaging + realtime, Posts + Stories, Groups,
+Notifications + Kafka consumers, Calls + TURN, then moderation and polish.
 See the Phase 2 response and `../milestones.md`.

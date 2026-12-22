@@ -53,8 +53,12 @@ x-backend-env: &backend-env
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local_dev_change_me_32_chars_minimum_secret}
   JWT_ACCESS_TTL_SECONDS: "900"
   JWT_REFRESH_TTL_SECONDS: "2592000"
-  STUN_HOST: coturn
-  TURN_HOST: coturn
+  # STUN/TURN hosts are returned to browser/mobile clients, so they must be
+  # reachable from client devices, not the Docker-internal service name.
+  # Override TURN_HOST with the server's public IP or DNS name in deployment.
+  STUN_HOST: ${STUN_HOST:-stun.l.google.com}
+  STUN_PORT: "${STUN_PORT:-19302}"
+  TURN_HOST: ${TURN_HOST:-localhost}
   TURN_PORT: "3478"
   TURN_SECRET: ${TURN_SECRET:-lemonlink_turn_dev_secret}
 
@@ -263,6 +267,7 @@ services:
         "--listening-port=3478",
         "--min-port=49160",
         "--max-port=49200",
+        "--external-ip=${TURN_EXTERNAL_IP:-127.0.0.1}",
       ]
     ports:
       - "3478:3478/udp"

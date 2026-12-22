@@ -18,4 +18,6 @@ export interface PublicProfileRecord {
   bio: string | null;
   avatar_url: string | null;
   cover_url: string | null;
+  /** True when the viewer and this user have an accepted connection. */
+  is_connected?: boolean;
 }

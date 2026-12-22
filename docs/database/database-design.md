@@ -26,7 +26,7 @@ approved requirements.
   `CHECK` constraints are easier to extend with a migration and work with simple queries.
   This document uses `text + CHECK`.
 - Partial unique indexes enforce state rules that must never break, such as one pending
-  Lemon Exchange per pair and one pending community request per user.
+  Lemon Exchange per pair.
 - Data access is parameterized SQL through `pg`. Queries never concatenate user input.
 - Schema changes are numbered SQL migration files applied by a small migration script. No
   ORM is planned; the reasons are in `../architecture/technology-decisions.md`.
@@ -207,17 +207,12 @@ Key design reasoning:
   Firebase is not used; `provider` is `apns` (iOS) or `unifiedpush` (Android). One row per
   device endpoint; the same endpoint refreshes `last_seen_at` instead of duplicating.
 
-### 2.3 Content, communities, notifications, moderation, and async support
+### 2.3 Content, notifications, moderation, and async support
 
 ```mermaid
 erDiagram
     USERS ||--o{ POSTS : "authors"
     USERS ||--o{ STORIES : "authors"
-    USERS ||--o{ COMMUNITIES : "owns"
-    COMMUNITIES ||--o{ COMMUNITY_MEMBERS : "has"
-    USERS ||--o{ COMMUNITY_MEMBERS : "joins"
-    COMMUNITIES ||--o{ COMMUNITY_MEMBERSHIP_REQUESTS : "receives"
-    USERS ||--o{ COMMUNITY_MEMBERSHIP_REQUESTS : "submits"
     USERS ||--o{ NOTIFICATIONS : "receives"
     USERS ||--o{ NOTIFICATIONS : "acts (optional)"
     USERS ||--o{ REPORTS : "submits"
@@ -243,31 +238,6 @@ erDiagram
         timestamptz expires_at "created_at + 24h"
         timestamptz deleted_at "nullable"
     }
-    COMMUNITIES {
-        uuid id PK
-        uuid owner_id FK
-        text name UK
-        text description
-        text category
-        text avatar_url "nullable"
-        timestamptz created_at
-        timestamptz updated_at
-    }
-    COMMUNITY_MEMBERS {
-        uuid community_id PK, FK
-        uuid user_id PK, FK
-        text role "owner | admin | member"
-        timestamptz joined_at
-    }
-    COMMUNITY_MEMBERSHIP_REQUESTS {
-        uuid id PK
-        uuid community_id FK
-        uuid user_id FK
-        text status "pending | approved | rejected | cancelled"
-        uuid reviewed_by FK "nullable"
-        timestamptz created_at
-        timestamptz reviewed_at "nullable"
-    }
     NOTIFICATIONS {
         uuid id PK
         uuid user_id FK
@@ -284,7 +254,7 @@ erDiagram
     REPORTS {
         uuid id PK
         uuid reporter_id FK
-        text target_type "user | post | story | message | community"
+        text target_type "user | post | story | message"
         uuid target_id
         text reason
         text details "nullable"
@@ -326,12 +296,6 @@ Key design reasoning:
 - **`stories.expires_at`** is required and is set by the server/database, never accepted from
   the client. Reads filter `expires_at > now()` even before cleanup runs. The cleanup job
   deletes expired rows or marks them deleted and removes their media.
-- **`communities` has an `owner_id` for the creator**, while day-to-day administration is
-  stored in `community_members.role` with `owner` or `admin`. `community_members` only
-  contains approved members. A request becoming `approved` inserts the member row in the
-  same transaction.
-- **`community_membership_requests` keeps history** of approved and rejected requests. A
-  partial unique index allows only one `pending` request per `(community_id, user_id)`.
 - **`notifications` stores a type and JSON payload with ids** so the Flutter app renders
   text in the user's language (English or Amharic). Optional `title`/`body` columns are
   reserved for admin broadcast messages that have no structured client template; normal
@@ -361,7 +325,7 @@ Key design reasoning:
 | `phone` | `text` | Nullable. Unique when present. E.164 format preferred |
 | `password_hash` | `text` | Required. Argon2id hash from the Auth module |
 | `date_of_birth` | `date` | Required. Never shown publicly. Used for 13+ check and age-appropriate defaults |
-| `role` | `text` | `user` or `moderator`. Default `user`. Not community admin |
+| `role` | `text` | `user` or `moderator`. Default `user` |
 | `status` | `text` | `active`, `suspended`, `deleted`. Default `active` |
 | `created_at`, `updated_at` | `timestamptz` | Default `now()`; `updated_at` touched by the service |
 
@@ -519,57 +483,15 @@ merges connections needs `(created_at DESC)` filtered by `author_id = ANY(...)` 
 Indexes: `(expires_at) WHERE deleted_at IS NULL` for cleanup; `(author_id, created_at DESC)`
 for active stories of connections.
 
-### 3.12 `communities`, `community_members`, `community_membership_requests`
-
-`communities`:
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | `uuid` PK | |
-| `owner_id` | `uuid` FK → `users(id)` | Creator, also stored as `owner` in members |
-| `name` | `text` | Unique case-insensitive, 3–80 chars |
-| `description` | `text` | Max 500 chars |
-| `category` | `text` | Short category label |
-| `avatar_url` | `text` nullable | |
-| `created_at`, `updated_at` | `timestamptz` | |
-
-`community_members`:
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `community_id` | `uuid` FK → `communities(id)` ON DELETE CASCADE | Part of PK |
-| `user_id` | `uuid` FK → `users(id)` ON DELETE CASCADE | Part of PK |
-| `role` | `text` | `owner`, `admin`, `member` |
-| `joined_at` | `timestamptz` | |
-
-`community_membership_requests`:
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | `uuid` PK | |
-| `community_id` | `uuid` FK → `communities(id)` ON DELETE CASCADE | |
-| `user_id` | `uuid` FK → `users(id)` ON DELETE CASCADE | |
-| `status` | `text` | `pending`, `approved`, `rejected`, `cancelled` |
-| `reviewed_by` | `uuid` FK → `users(id)` nullable | Admin who approved/rejected |
-| `created_at`, `reviewed_at` | `timestamptz` | |
-
-Constraints:
-
-- Partial unique index on `(community_id, user_id) WHERE status = 'pending'` — one pending request per user per community.
-- Index `(community_id, status, created_at)` for the admin request list.
-- Index `(user_id, status)` for "my requests".
-- Approval inserts into `community_members` and updates the request in one transaction. A unique key on `community_members(community_id, user_id)` prevents double membership.
-- At least one member must keep the `owner` role; the service enforces ownership transfer before an owner leaves (cannot be a simple constraint).
-
-### 3.13 `notifications`
+### 3.12 `notifications`
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | `uuid` PK | |
 | `user_id` | `uuid` FK → `users(id)` ON DELETE CASCADE | Recipient |
-| `type` | `text` | e.g. `exchange_requested`, `exchange_accepted`, `message_received`, `group_added`, `community_requested`, `community_approved`, `community_rejected`, `missed_call`, `moderation_action` |
+| `type` | `text` | e.g. `exchange_requested`, `exchange_accepted`, `message_received`, `group_added`, `missed_call`, `moderation_action` |
 | `actor_id` | `uuid` FK → `users(id)` nullable | User who caused the event; null for system |
-| `entity_type` | `text` nullable | e.g. `conversation`, `community`, `call` |
+| `entity_type` | `text` nullable | e.g. `conversation`, `call` |
 | `entity_id` | `uuid` nullable | Target id for navigation |
 | `payload` | `jsonb` | Minimal ids/data for client localization; no secrets |
 | `title`, `body` | `text` nullable | Reserved for messages without a client template |
@@ -581,13 +503,13 @@ Indexes: `(user_id, created_at DESC)` for the list; partial index
 consumer via `processed_events`, not by a unique constraint on notifications (a user can
 legitimately receive two similar notifications from different events).
 
-### 3.14 `reports`
+### 3.13 `reports`
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | `uuid` PK | |
 | `reporter_id` | `uuid` FK → `users(id)` ON DELETE CASCADE | |
-| `target_type` | `text` | `user`, `post`, `story`, `message`, `community` |
+| `target_type` | `text` | `user`, `post`, `story`, `message` |
 | `target_id` | `uuid` | No FK (polymorphic); service validates existence |
 | `reason` | `text` | Short code or label, e.g. `harassment`, `spam`, `impersonation`, `other` |
 | `details` | `text` nullable | Max 1000 chars |
@@ -601,7 +523,7 @@ status IN ('open', 'reviewing')` — one open report per reporter per target. A 
 trigger is not used for polymorphic integrity; a service check plus integration test is the
 selected approach.
 
-### 3.15 `device_tokens`
+### 3.14 `device_tokens`
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -614,7 +536,7 @@ selected approach.
 Index `(user_id)` for sending to all devices of a user. A device that changes owner is
 reassigned: endpoint is unique, the row's `user_id` is updated on registration.
 
-### 3.16 `calls`
+### 3.15 `calls`
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -630,7 +552,7 @@ reassigned: endpoint is unique, the row's `user_id` is updated on registration.
 Indexes: `(caller_id, started_at DESC)` and `(callee_id, started_at DESC)` for history.
 Call history rows are not cached in Redis permanently.
 
-### 3.17 Async infrastructure tables
+### 3.16 Async infrastructure tables
 
 `outbox_events`:
 
@@ -679,9 +601,6 @@ retention window.
 | Message ↔ Message | 1 : N reply | Optional reply target |
 | User ↔ Post | 1 : N | Visibility per post |
 | User ↔ Story | 1 : N | Expires 24h after creation |
-| User ↔ Community (owner) | 1 : N | Creator is owner/admin |
-| Community ↔ User (members) | N : M via `community_members` | Approved members only |
-| Community ↔ Membership request | 1 : N | One pending request per user |
 | User ↔ Notification | 1 : N | Recipient; optional actor |
 | User ↔ Report | 1 : N | Reporter; optional reviewer |
 | User ↔ Device token | 1 : N | Push delivery |
@@ -706,7 +625,7 @@ retention window.
 - Migration order matches milestones: M2 creates `users`, `profiles`, `sessions`;
   M3 adds `lemon_exchanges`, `connections`, `blocks`; M4 adds `posts`, `stories`; M5 adds
   `conversations`, `conversation_members`, `messages`; M6 adds groups (same conversation
-  tables) and the community tables; M7 adds `notifications`, `device_tokens`, and outbox /
+  tables); M7 adds `notifications`, `device_tokens`, and outbox /
   processed tables; M8 adds `calls`; M9 completes `reports` and moderation fields.
 
 ## 6. Open database questions

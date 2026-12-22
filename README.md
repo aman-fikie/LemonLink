@@ -4,7 +4,7 @@
 
 LEMONLINK is an Ethiopian culture-inspired social networking and communication app for
 Android and iOS. Users connect, share posts and 24-hour stories, message their connections,
-join communities, and make one-to-one audio and video calls. The app supports Amharic and
+and make one-to-one audio and video calls. The app supports Amharic and
 English. Minimum age is 13+.
 
 > **Project status (authentication milestone)**

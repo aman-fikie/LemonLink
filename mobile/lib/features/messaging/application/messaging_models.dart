@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 /// Delivery indicator state of a message (FR-26).
 enum MessageDeliveryStatus {
+  sending,
   sent,
   delivered,
-  read;
+  read,
+  failed;
 
   static MessageDeliveryStatus fromJson(String? value) {
     return switch (value) {
@@ -198,6 +200,7 @@ class ChatMessage {
     this.readAt,
     this.status = MessageDeliveryStatus.sent,
     this.clientEventId,
+    this.metadata,
   });
 
   final String id;
@@ -213,8 +216,34 @@ class ChatMessage {
   final String? readAt;
   final MessageDeliveryStatus status;
   final String? clientEventId;
+  final Map<String, dynamic>? metadata;
 
   bool isMine(String userId) => sender.id == userId;
+
+  /// True for an optimistic message that has not been acknowledged yet.
+  bool get isLocal => id.startsWith('local:');
+
+  ChatMessage withStatus(MessageDeliveryStatus next) {
+    if (status == next) {
+      return this;
+    }
+    return ChatMessage(
+      id: id,
+      conversationId: conversationId,
+      sender: sender,
+      type: type,
+      body: body,
+      mediaUrl: mediaUrl,
+      deleted: deleted,
+      deletedAt: deletedAt,
+      createdAt: createdAt,
+      deliveredAt: deliveredAt,
+      readAt: readAt,
+      status: next,
+      clientEventId: clientEventId,
+      metadata: metadata,
+    );
+  }
 
   ChatMessage markDelivered(String at) {
     if (deleted || status != MessageDeliveryStatus.sent) {
@@ -234,6 +263,7 @@ class ChatMessage {
       readAt: readAt,
       status: MessageDeliveryStatus.delivered,
       clientEventId: clientEventId,
+      metadata: metadata,
     );
   }
 
@@ -255,6 +285,7 @@ class ChatMessage {
       readAt: readAt ?? at,
       status: MessageDeliveryStatus.read,
       clientEventId: clientEventId,
+      metadata: metadata,
     );
   }
 
@@ -276,6 +307,7 @@ class ChatMessage {
       readAt: readAt,
       status: status,
       clientEventId: clientEventId,
+      metadata: metadata,
     );
   }
 
@@ -294,6 +326,11 @@ class ChatMessage {
       readAt: json['readAt'] as String?,
       status: MessageDeliveryStatus.fromJson(json['status'] as String?),
       clientEventId: json['clientEventId'] as String?,
+      metadata: json['metadata'] is Map<String, dynamic>
+          ? Map<String, dynamic>.from(json['metadata'] as Map)
+          : (json['metadata'] is Map
+              ? Map<String, dynamic>.from(json['metadata'] as Map)
+              : null),
     );
   }
 }

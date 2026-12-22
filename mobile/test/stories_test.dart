@@ -390,8 +390,23 @@ void main() {
       expect(api.lastCaption, 'Coffee ceremony');
       expect(api.lastVisibility, 'connections');
       expect(find.text('Your story'), findsOneWidget);
-      expect(find.text('Selam'), findsOneWidget);
+      expect(find.text('Selam'), findsNothing);
       expect(find.text('Dawit'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is AnimatedScale && widget.scale > 1.0,
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is AnimatedScale && widget.scale > 1.0,
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('uploads a story photo and publishes a media story', (
@@ -447,7 +462,9 @@ void main() {
       await tester.pumpWidget(_app(storiesApi: api));
       await _openHome(tester);
 
-      await tester.tap(find.text('Selam'));
+      expect(find.text('Your story'), findsOneWidget);
+      expect(find.text('Selam'), findsNothing);
+      await tester.tap(find.text('Your story'));
       await tester.pumpAndSettle();
       expect(find.text('Second story'), findsOneWidget);
       expect(find.text('1/2'), findsOneWidget);
@@ -505,6 +522,40 @@ void main() {
       expect(find.text('Dawit story'), findsOneWidget);
       expect(find.text('Dawit Kebede'), findsOneWidget);
       expect(find.byTooltip('Delete story'), findsNothing);
+    });
+
+    testWidgets('shows story media in a 9:16 cropped frame', (tester) async {
+      _setPhoneViewport(tester);
+      final api = FakeStoriesApi(
+        groups: [
+          StoryGroup(
+            author: _dawitAuthor,
+            stories: [
+              _story(
+                id: 'story-dawit',
+                author: _dawitAuthor,
+                mediaUrl: '/media/stories/dawit.png',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(_app(storiesApi: api));
+      await _openHome(tester);
+      await tester.tap(find.text('Dawit'));
+      await tester.pumpAndSettle();
+
+      final frame = tester.widget<AspectRatio>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is AspectRatio &&
+              (widget.aspectRatio - 9 / 16).abs() < 0.001,
+        ),
+      );
+      expect(frame.aspectRatio, closeTo(9 / 16, 0.001));
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(image.fit, BoxFit.cover);
     });
 
     testWidgets('signed-out users are redirected from story routes to login', (

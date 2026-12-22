@@ -4,7 +4,9 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../auth/application/auth_api.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../auth/application/auth_models.dart';
 import 'groups_api.dart';
 import 'group_models.dart';
 import 'messaging_controller.dart';
@@ -132,16 +134,14 @@ class GroupListController extends StateNotifier<GroupListState> {
         }
       case RealtimeAuthExpired():
         unawaited(_realtime.reconnect());
-      case RealtimeGroupMemberAdded(:final conversationId):
-      case RealtimeGroupMemberRemoved(:final conversationId):
-      case RealtimeConversationUpdated(:final conversationId):
-      case RealtimeMessageNew(:final conversationId):
-      case RealtimeMessageDeleted(:final conversationId):
-        if (state.groups.any((g) => g.id == conversationId) ||
-            event is RealtimeGroupMemberAdded ||
-            event is RealtimeGroupMemberRemoved) {
-          unawaited(_reloadSilently());
-        }
+      case RealtimeGroupMemberAdded():
+      case RealtimeGroupMemberRemoved():
+      case RealtimeConversationUpdated():
+      case RealtimeMessageNew():
+      case RealtimeMessageDeleted():
+        // Reload even when the group is not in the list yet, so a newly
+        // created or newly joined group appears without a manual refresh.
+        unawaited(_reloadSilently());
       default:
         break;
     }
@@ -241,6 +241,7 @@ class GroupChatController extends StateNotifier<GroupChatState> {
       state = state.copyWith(status: GroupLoadStatus.loading, clearError: true);
     }
     unawaited(_realtime.ensureConnected());
+    unawaited(_joinRealtimeRoom());
     try {
       final results = await _auth.withAccessToken(
         (token) => Future.wait<Object>([
@@ -256,7 +257,9 @@ class GroupChatController extends StateNotifier<GroupChatState> {
       state = state.copyWith(
         status: GroupLoadStatus.success,
         group: group,
-        messages: showLoading ? page.items : _mergeMessages(page.items),
+        // Always merge so a realtime message that arrived while the initial
+        // fetch was in flight is not dropped.
+        messages: _mergeMessages(page.items),
         nextCursor: page.nextCursor,
         setNextCursor: true,
         clearError: true,
@@ -329,20 +332,40 @@ class GroupChatController extends StateNotifier<GroupChatState> {
     }
     state = state.copyWith(sending: true);
     final eventId =
-        'app-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(1 << 32)}';
+        'app-${DateTime.now().microsecondsSinceEpoch}-${_random.nextInt(0x7fffffff)}';
     try {
-      final message = await _auth.withAccessToken(
-        (token) => _messagingApi.sendMessage(
-          token,
-          groupId,
-          body: body,
-          clientEventId: eventId,
-        ),
-      );
+      ChatMessage? message;
+      if (_realtime.isConnected) {
+        try {
+          final ack = await _realtime.client.sendWithAck(
+            'message:send',
+            {
+              'conversationId': groupId,
+              'body': body,
+              'clientEventId': eventId,
+            },
+          );
+          if (ack['ok'] == true) {
+            final data = ack['data'];
+            if (data is Map) {
+              message = ChatMessage.fromJson(Map<String, dynamic>.from(data));
+            }
+          } else {
+            throw _socketError(ack['error']);
+          }
+        } on RealtimeSendException {
+          // Transport failed or timed out: REST is idempotent by clientEventId.
+          message = await _sendViaRest(body, eventId);
+        }
+      } else {
+        message = await _sendViaRest(body, eventId);
+      }
       if (!mounted) {
         return null;
       }
-      _insertMessage(message);
+      if (message != null) {
+        _insertMessage(message);
+      }
       state = state.copyWith(sending: false);
       return null;
     } catch (error) {
@@ -350,6 +373,53 @@ class GroupChatController extends StateNotifier<GroupChatState> {
         state = state.copyWith(sending: false);
       }
       return error;
+    }
+  }
+
+  Future<ChatMessage> _sendViaRest(String body, String eventId) {
+    return _auth.withAccessToken(
+      (token) => _messagingApi.sendMessage(
+        token,
+        groupId,
+        body: body,
+        clientEventId: eventId,
+      ),
+    );
+  }
+
+  AuthApiException _socketError(Object? raw) {
+    String? code;
+    String? message;
+    if (raw is Map) {
+      final value = raw['code'];
+      if (value is String) code = value;
+      final text = raw['message'];
+      if (text is String) message = text;
+    }
+    final error = switch (code) {
+      'TOKEN_EXPIRED' ||
+      'SESSION_REVOKED' ||
+      'UNAUTHORIZED' ||
+      'INVALID_TOKEN' =>
+        AuthError.sessionExpired,
+      'VALIDATION_ERROR' => AuthError.validation,
+      _ => AuthError.unknown,
+    };
+    return AuthApiException(error, code: code, message: message);
+  }
+
+  Future<void> _joinRealtimeRoom() async {
+    if (!_realtime.isConnected) {
+      return;
+    }
+    try {
+      await _realtime.client.sendWithAck(
+        'conversation:join',
+        {'conversationId': groupId},
+        timeout: const Duration(seconds: 5),
+      );
+    } catch (_) {
+      // Membership is also checked and joined by the server on connect.
     }
   }
 
@@ -409,7 +479,12 @@ class GroupChatController extends StateNotifier<GroupChatState> {
     if (state.messages.any((m) => m.id == message.id)) {
       return;
     }
-    state = state.copyWith(messages: [message, ...state.messages]);
+    final merged = [message, ...state.messages];
+    merged.sort((a, b) {
+      final diff = _timeOf(b.createdAt).compareTo(_timeOf(a.createdAt));
+      return diff != 0 ? diff : b.id.compareTo(a.id);
+    });
+    state = state.copyWith(messages: merged);
   }
 
   void _applyDeleted(String messageId, String? at) {

@@ -60,6 +60,18 @@ class ExchangeState {
   }
 }
 
+/// Result of accepting a lemon. [exchange] carries the created conversation id
+/// when acceptance succeeds.
+@immutable
+class ExchangeAcceptOutcome {
+  const ExchangeAcceptOutcome({this.exchange, this.error});
+
+  final LemonExchange? exchange;
+  final Object? error;
+
+  bool get succeeded => error == null;
+}
+
 /// State controller for Lemon Exchange: incoming/outgoing lists, connections,
 /// and accept/decline/cancel/send/remove actions.
 class ExchangeController extends StateNotifier<ExchangeState> {
@@ -129,11 +141,19 @@ class ExchangeController extends StateNotifier<ExchangeState> {
     }
   }
 
-  Future<Object?> accept(String exchangeId) {
-    return _runAction(
-      'accept:$exchangeId',
-      (token) => _api.acceptExchange(token, exchangeId),
-    );
+  Future<ExchangeAcceptOutcome> accept(String exchangeId) async {
+    final key = 'accept:$exchangeId';
+    state = state.copyWith(busyKeys: {...state.busyKeys, key});
+    try {
+      final exchange = await _auth.withAccessToken(
+        (token) => _api.acceptExchange(token, exchangeId),
+      );
+      await load(silent: true);
+      return ExchangeAcceptOutcome(exchange: exchange);
+    } catch (error) {
+      state = state.copyWith(busyKeys: {...state.busyKeys}..remove(key));
+      return ExchangeAcceptOutcome(error: error);
+    }
   }
 
   Future<Object?> decline(String exchangeId) {

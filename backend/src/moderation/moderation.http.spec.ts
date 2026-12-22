@@ -39,7 +39,6 @@ const missingId = '99999999-9999-4999-8999-999999999999';
 const postId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const storyId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const messageId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-const communityId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
 interface ReportBody {
   id: string;
@@ -134,10 +133,6 @@ function seedUsers(): void {
   store.content.set(`message:${messageId}`, {
     authorId: userB,
     removed: false,
-  });
-  store.targets.set(store.targetKey('community', communityId), {
-    visible: true,
-    authorId: userA,
   });
   for (const id of [userA, userB, userC, outsider]) {
     store.targets.set(store.targetKey('user', id), {
@@ -490,7 +485,6 @@ describe('Moderation, blocking, and reporting HTTP endpoints', () => {
         ['post', postId],
         ['story', storyId],
         ['message', messageId],
-        ['community', communityId],
       ];
       for (const [targetType, targetId] of cases) {
         const response = await createReport(userA, {
@@ -543,8 +537,8 @@ describe('Moderation, blocking, and reporting HTTP endpoints', () => {
         reason: 'spam',
       }).expect(201);
       const theirs = await createReport(userC, {
-        targetType: 'community',
-        targetId: communityId,
+        targetType: 'post',
+        targetId: postId,
         reason: 'other',
       }).expect(201);
 
@@ -622,7 +616,7 @@ describe('Moderation, blocking, and reporting HTTP endpoints', () => {
 
     it('lets a platform moderator list reports by status and read history', async () => {
       const first = await openReport(userA, 'post', postId, 'harassment');
-      const second = await openReport(userC, 'community', communityId, 'other');
+      const second = await openReport(userC, 'message', messageId, 'other');
       store.reports.get(second.id)!.status = 'resolved';
 
       const queue = await http()
@@ -641,7 +635,7 @@ describe('Moderation, blocking, and reporting HTTP endpoints', () => {
       ]);
 
       const byType = await http()
-        .get('/api/v1/moderation/reports?status=resolved&targetType=community')
+        .get('/api/v1/moderation/reports?status=resolved&targetType=message')
         .set(auth(moderator))
         .expect(200);
       expect(byType.body.items).toHaveLength(1);
@@ -817,19 +811,6 @@ describe('Moderation, blocking, and reporting HTTP endpoints', () => {
         .send({ action: 'remove_content' })
         .expect(400);
       expect(notAllowed.body.code).toBe('MODERATION_ACTION_NOT_ALLOWED');
-
-      const communityReport = await openReport(
-        userC,
-        'community',
-        communityId,
-        'other',
-      );
-      const suspendCommunity = await http()
-        .patch(`/api/v1/moderation/reports/${communityReport.id}`)
-        .set(auth(moderator))
-        .send({ action: 'suspend_user' })
-        .expect(400);
-      expect(suspendCommunity.body.code).toBe('MODERATION_ACTION_NOT_ALLOWED');
 
       const postReport = await openReport(userA, 'post', postId, 'spam');
       store.content.get(`post:${postId}`)!.removed = true;

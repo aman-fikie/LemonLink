@@ -35,8 +35,7 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
 
   Future<void> _selectVisibility(String value) async {
     final l10n = AppLocalizations.of(context);
-    final isMinor =
-        ref.read(authControllerProvider).user?.ageBand == '13-17';
+    final isMinor = ref.read(authControllerProvider).user?.ageBand == '13-17';
     if (value == 'public' && isMinor) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -159,12 +158,22 @@ class _CreateStoryScreenState extends ConsumerState<CreateStoryScreen> {
           if (_imageBytes != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.memory(
-                  _imageBytes!,
-                  height: 220,
-                  fit: BoxFit.cover,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  height: 260,
+                  child: AspectRatio(
+                    aspectRatio: 9 / 16,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.memory(
+                        _imageBytes!,
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        height: double.infinity,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),

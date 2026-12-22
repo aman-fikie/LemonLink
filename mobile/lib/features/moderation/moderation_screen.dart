@@ -183,7 +183,7 @@ class _ModerationReportScreenState
           type == ReportTargetType.story ||
           type == ReportTargetType.message)
         ModerationAction.removeContent,
-      if (type != ReportTargetType.community) ModerationAction.suspendUser,
+      ModerationAction.suspendUser,
     ];
   }
 

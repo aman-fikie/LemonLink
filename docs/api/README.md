@@ -42,17 +42,6 @@ Implemented endpoints:
 | GET | `/api/v1/stories` | Visible active stories grouped by author (Bearer token) |
 | POST | `/api/v1/stories/media` | Upload story media (Bearer token) |
 | DELETE | `/api/v1/stories/:id` | Delete an own story early (Bearer token) |
-| POST | `/api/v1/communities` | Create a community; creator becomes owner (Bearer token) |
-| GET | `/api/v1/communities` | List/search communities (Bearer token) |
-| GET | `/api/v1/communities/:id` | Community details and my membership state (Bearer token) |
-| PATCH | `/api/v1/communities/:id` | Update community details (owner/admin, Bearer token) |
-| GET | `/api/v1/communities/:id/members` | Approved member list (members only, Bearer token) |
-| POST | `/api/v1/communities/:id/join-requests` | Request membership (Bearer token) |
-| GET | `/api/v1/communities/:id/join-requests` | List join requests by status (owner/admin, Bearer token) |
-| POST | `/api/v1/communities/join-requests/:id/approve` | Approve request (owner/admin, Bearer token) |
-| POST | `/api/v1/communities/join-requests/:id/reject` | Reject request (owner/admin, Bearer token) |
-| DELETE | `/api/v1/communities/:id/members/:userId` | Leave or remove a member (Bearer token) |
-| PATCH | `/api/v1/communities/:id/members/:userId/role` | Promote/demote admin (owner, Bearer token) |
 | GET | `/api/v1/notifications` | List notifications, cursor paginated (Bearer token) |
 | GET | `/api/v1/notifications/unread-count` | Unread notification count (Bearer token) |
 | POST | `/api/v1/notifications/:id/read` | Mark one notification read (Bearer token) |
@@ -126,9 +115,6 @@ Implemented in this release but still requires production hardening:
 - Stories API details: [stories.md](stories.md)
 - Stories schema: [../database/stories-schema.md](../database/stories-schema.md)
 - Stories lifecycle architecture: [../architecture/stories-lifecycle.md](../architecture/stories-lifecycle.md)
-- Communities API details: [communities.md](communities.md)
-- Communities schema: [../database/communities-schema.md](../database/communities-schema.md)
-- Community membership architecture: [../architecture/community-membership.md](../architecture/community-membership.md)
 
 Planned API contracts for all modules are described in
 `../architecture/backend-modules.md`.

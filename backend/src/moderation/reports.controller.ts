@@ -46,7 +46,7 @@ export class ReportsController {
   @ApiOperation({
     summary: 'Report a user or content',
     description:
-      'Reports a user, post, story, message, or community with a confirmed reason (harassment, spam, impersonation, other). The target must exist and be visible or reachable by the reporter. One open or reviewing report per reporter per target.',
+      'Reports a user, post, story, or message with a confirmed reason (harassment, spam, impersonation, other). The target must exist and be visible or reachable by the reporter. One open or reviewing report per reporter per target.',
   })
   @ApiCreatedResponse({ type: ReportDto })
   @ApiBadRequestResponse({ type: ApiErrorDto })

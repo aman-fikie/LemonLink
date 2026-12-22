@@ -6,6 +6,8 @@ import '../../core/theme/app_semantic_colors.dart';
 import '../../core/widgets/widgets.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../home/home_shell.dart';
+import '../messaging/application/messaging_error_text.dart';
+import '../messaging/application/open_chat.dart';
 import '../profile/widgets/profile_content.dart';
 import 'application/exchange_controller.dart';
 import 'application/exchange_error_text.dart';
@@ -181,9 +183,8 @@ Future<void> _showActionResult(
   if (!context.mounted) {
     return;
   }
-  final message = error == null
-      ? successMessage
-      : exchangeErrorMessage(l10n, error);
+  final message =
+      error == null ? successMessage : exchangeErrorMessage(l10n, error);
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
@@ -326,14 +327,34 @@ class _ExchangeCard extends ConsumerWidget {
                       onPressed: actionBusy
                           ? null
                           : () async {
-                              final error = await notifier.accept(exchange.id);
-                              if (context.mounted) {
+                              final outcome = await notifier.accept(
+                                exchange.id,
+                              );
+                              if (!context.mounted) {
+                                return;
+                              }
+                              if (!outcome.succeeded) {
                                 await _showActionResult(
                                   context,
                                   l10n,
-                                  error,
+                                  outcome.error,
                                   l10n.exchangeAcceptedSuccess,
                                 );
+                                return;
+                              }
+                              final conversationId =
+                                  outcome.exchange?.conversationId;
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    content: Text(l10n.exchangeAcceptedSuccess),
+                                  ),
+                                );
+                              // Open the private conversation immediately.
+                              if (conversationId != null &&
+                                  conversationId.isNotEmpty) {
+                                await context.push('/chats/$conversationId');
                               }
                             },
                     ),
@@ -421,7 +442,7 @@ class _StatusChip extends StatelessWidget {
   }
 }
 
-class _ConnectionList extends ConsumerWidget {
+class _ConnectionList extends ConsumerStatefulWidget {
   const _ConnectionList({
     required this.connections,
     required this.onFindPeople,
@@ -430,9 +451,44 @@ class _ConnectionList extends ConsumerWidget {
   final List<UserConnection> connections;
   final VoidCallback onFindPeople;
 
+  @override
+  ConsumerState<_ConnectionList> createState() => _ConnectionListState();
+}
+
+class _ConnectionListState extends ConsumerState<_ConnectionList> {
+  final Set<String> _openingChatIds = {};
+
+  Future<void> _openChat(
+    AppLocalizations l10n,
+    UserConnection connection,
+  ) async {
+    final userId = connection.user.id;
+    if (_openingChatIds.contains(userId)) {
+      return;
+    }
+    setState(() => _openingChatIds.add(userId));
+    try {
+      final conversation = await openDirectChatWith(ref, userId);
+      if (!mounted) {
+        return;
+      }
+      setState(() => _openingChatIds.remove(userId));
+      await context.push('/chats/${conversation.id}');
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _openingChatIds.remove(userId));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(messagingErrorMessage(l10n, error))),
+        );
+    }
+  }
+
   Future<void> _confirmRemove(
     BuildContext context,
-    WidgetRef ref,
     AppLocalizations l10n,
     UserConnection connection,
   ) async {
@@ -471,11 +527,13 @@ class _ConnectionList extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final state = ref.watch(exchangeControllerProvider);
+    final connections = widget.connections;
+    final onFindPeople = widget.onFindPeople;
 
     if (connections.isEmpty) {
       return AppEmptyState(
@@ -495,6 +553,7 @@ class _ConnectionList extends ConsumerWidget {
         final connection = connections[index];
         final user = connection.user;
         final isBusy = state.isBusy('connection:${user.id}');
+        final isOpeningChat = _openingChatIds.contains(user.id);
         return AppCard(
           padding: const EdgeInsets.all(14),
           onTap: () => context.push('/profile/${user.username}'),
@@ -529,6 +588,18 @@ class _ConnectionList extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (isOpeningChat)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: AppSpinner(size: 20),
+                )
+              else
+                AppIconButton(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  tooltip: l10n.openChatTooltip,
+                  onPressed: () => _openChat(l10n, connection),
+                ),
+              const SizedBox(width: 2),
               if (isBusy)
                 const Padding(
                   padding: EdgeInsets.all(12),
@@ -538,8 +609,7 @@ class _ConnectionList extends ConsumerWidget {
                 AppIconButton(
                   icon: Icons.person_remove_outlined,
                   tooltip: l10n.removeConnectionButton,
-                  onPressed: () =>
-                      _confirmRemove(context, ref, l10n, connection),
+                  onPressed: () => _confirmRemove(context, l10n, connection),
                 ),
             ],
           ),

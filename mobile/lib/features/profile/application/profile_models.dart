@@ -13,6 +13,8 @@ class PublicProfile {
     this.bio,
     this.avatarUrl,
     this.coverUrl,
+    this.isConnected = false,
+    this.canMessage = false,
   });
 
   final String id;
@@ -22,6 +24,12 @@ class PublicProfile {
   final String? avatarUrl;
   final String? coverUrl;
 
+  /// True when the signed-in user and this user have an accepted connection.
+  final bool isConnected;
+
+  /// True when the server allows opening a private conversation with this user.
+  final bool canMessage;
+
   factory PublicProfile.fromJson(Map<String, dynamic> json) {
     return PublicProfile(
       id: json['id'] as String,
@@ -30,6 +38,8 @@ class PublicProfile {
       bio: json['bio'] as String?,
       avatarUrl: json['avatarUrl'] as String?,
       coverUrl: json['coverUrl'] as String?,
+      isConnected: json['isConnected'] == true,
+      canMessage: json['canMessage'] == true,
     );
   }
 }
@@ -44,6 +54,8 @@ class MyProfile extends PublicProfile {
     super.bio,
     super.avatarUrl,
     super.coverUrl,
+    super.isConnected,
+    super.canMessage,
     this.locale = 'en',
     this.createdAt = '',
     this.updatedAt = '',
@@ -61,6 +73,8 @@ class MyProfile extends PublicProfile {
       bio: json['bio'] as String?,
       avatarUrl: json['avatarUrl'] as String?,
       coverUrl: json['coverUrl'] as String?,
+      isConnected: json['isConnected'] == true,
+      canMessage: json['canMessage'] == true,
       locale: (json['locale'] as String?) ?? 'en',
       createdAt: (json['createdAt'] as String?) ?? '',
       updatedAt: (json['updatedAt'] as String?) ?? '',

@@ -26,6 +26,7 @@ class MessagingRealtimeManager {
   final MessagingRealtimeClient client;
   final AuthController _auth;
   Future<void>? _inFlight;
+  bool _reconnecting = false;
 
   Stream<RealtimeEvent> get events => client.events;
 
@@ -50,9 +51,17 @@ class MessagingRealtimeManager {
 
   /// Drop the current socket and connect again with a fresh access token.
   Future<void> reconnect() async {
-    _inFlight = null;
-    client.disconnect();
-    await ensureConnected();
+    if (_reconnecting) {
+      return;
+    }
+    _reconnecting = true;
+    try {
+      _inFlight = null;
+      client.disconnect();
+      await ensureConnected();
+    } finally {
+      _reconnecting = false;
+    }
   }
 
   /// Close the socket, for example on logout.

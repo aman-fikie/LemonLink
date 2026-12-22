@@ -127,6 +127,8 @@ export class RealtimeGateway
       await Promise.all(
         conversationIds.map((id) => socket.join(`conversation:${id}`)),
       );
+      // Messages queued while this user was offline are delivered now.
+      await this.messaging.markIncomingDeliveredOnConnect(userId);
     } catch (error) {
       this.logger.warn(
         `Socket room join failed for ${userId}: ${
@@ -333,10 +335,20 @@ export class RealtimeGateway
         );
       }
       const call = await this.calls.assertSignalingAllowed(user.id, callId);
-      const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
+      if (call.callerId !== user.id) {
+        throw new HttpException(
+          {
+            code: 'CALL_FORBIDDEN',
+            message: 'Only the caller can send an offer',
+          },
+          403,
+        );
+      }
+      const otherId = call.calleeId;
       this.server.to(`user:${otherId}`).emit('call:offer', {
         callId,
         sdp,
+        from: user.id,
       });
       return { ok: true, data: { callId } };
     } catch (error) {
@@ -361,10 +373,20 @@ export class RealtimeGateway
         );
       }
       const call = await this.calls.assertSignalingAllowed(user.id, callId);
-      const otherId = call.callerId === user.id ? call.calleeId : call.callerId;
+      if (call.calleeId !== user.id) {
+        throw new HttpException(
+          {
+            code: 'CALL_FORBIDDEN',
+            message: 'Only the callee can send an answer',
+          },
+          403,
+        );
+      }
+      const otherId = call.callerId;
       this.server.to(`user:${otherId}`).emit('call:answer', {
         callId,
         sdp,
+        from: user.id,
       });
       return { ok: true, data: { callId } };
     } catch (error) {
@@ -412,21 +434,22 @@ export class RealtimeGateway
       case 'message.created': {
         const room = `conversation:${event.conversationId}`;
         if (event.memberIds) {
-          // Group conversation: join every active member's sockets, then send
-          // the message to the room except members blocked with the sender.
+          // Group conversation: join every active member's sockets to the
+          // room, and also emit to each authorized member's user room. The
+          // direct user-room emit does not depend on room-join timing across
+          // backend instances, so the sender and every online member receive
+          // the message. Members blocked with the sender are skipped.
+          const excluded = new Set(event.excludeUserIds ?? []);
           for (const memberId of event.memberIds) {
             this.server.in(`user:${memberId}`).socketsJoin(room);
+            if (excluded.has(memberId)) {
+              continue;
+            }
+            this.server.to(`user:${memberId}`).emit('message:new', {
+              conversationId: event.conversationId,
+              message: event.message,
+            });
           }
-          const excluded = (event.excludeUserIds ?? []).map(
-            (id) => `user:${id}`,
-          );
-          const target = this.server.to(room);
-          const emitter =
-            excluded.length > 0 ? target.except(excluded) : target;
-          emitter.emit('message:new', {
-            conversationId: event.conversationId,
-            message: event.message,
-          });
           for (const memberId of event.memberIds) {
             this.server.to(`user:${memberId}`).emit('conversation:updated', {
               conversationId: event.conversationId,
@@ -455,20 +478,24 @@ export class RealtimeGateway
         break;
       }
       case 'message.deleted': {
-        this.server
-          .to(`conversation:${event.conversationId}`)
-          .emit('message:deleted', {
-            conversationId: event.conversationId,
-            messageId: event.messageId,
-          });
         if (event.memberIds) {
           for (const memberId of event.memberIds) {
+            this.server.to(`user:${memberId}`).emit('message:deleted', {
+              conversationId: event.conversationId,
+              messageId: event.messageId,
+            });
             this.server.to(`user:${memberId}`).emit('conversation:updated', {
               conversationId: event.conversationId,
             });
           }
           break;
         }
+        this.server
+          .to(`conversation:${event.conversationId}`)
+          .emit('message:deleted', {
+            conversationId: event.conversationId,
+            messageId: event.messageId,
+          });
         this.server.to(`user:${event.senderId}`).emit('conversation:updated', {
           conversationId: event.conversationId,
         });
@@ -531,15 +558,11 @@ export class RealtimeGateway
       case 'group.member_added': {
         const room = `conversation:${event.conversationId}`;
         this.server.in(`user:${event.member.id}`).socketsJoin(room);
-        this.server.to(room).emit('group:member_added', {
-          conversationId: event.conversationId,
-          member: event.member,
-        });
-        this.server.to(`user:${event.member.id}`).emit('group:member_added', {
-          conversationId: event.conversationId,
-          member: event.member,
-        });
         for (const memberId of event.memberIds) {
+          this.server.to(`user:${memberId}`).emit('group:member_added', {
+            conversationId: event.conversationId,
+            member: event.member,
+          });
           this.server.to(`user:${memberId}`).emit('conversation:updated', {
             conversationId: event.conversationId,
           });
@@ -549,19 +572,19 @@ export class RealtimeGateway
       case 'group.member_removed': {
         const room = `conversation:${event.conversationId}`;
         this.server.in(`user:${event.userId}`).socketsLeave(room);
-        this.server.to(room).emit('group:member_removed', {
-          conversationId: event.conversationId,
-          userId: event.userId,
-        });
-        this.server.to(`user:${event.userId}`).emit('group:member_removed', {
-          conversationId: event.conversationId,
-          userId: event.userId,
-        });
         for (const memberId of event.memberIds) {
+          this.server.to(`user:${memberId}`).emit('group:member_removed', {
+            conversationId: event.conversationId,
+            userId: event.userId,
+          });
           this.server.to(`user:${memberId}`).emit('conversation:updated', {
             conversationId: event.conversationId,
           });
         }
+        this.server.to(`user:${event.userId}`).emit('group:member_removed', {
+          conversationId: event.conversationId,
+          userId: event.userId,
+        });
         this.server.to(`user:${event.userId}`).emit('conversation:updated', {
           conversationId: event.conversationId,
         });
@@ -571,6 +594,9 @@ export class RealtimeGateway
         this.server.to(`user:${event.calleeId}`).emit('call:incoming', {
           callId: event.callId,
           callerId: event.callerId,
+          callerUsername: event.callerUsername,
+          callerDisplayName: event.callerDisplayName,
+          callerAvatarUrl: event.callerAvatarUrl,
           type: event.callType,
         });
         break;

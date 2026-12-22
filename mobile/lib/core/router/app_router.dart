@@ -7,9 +7,6 @@ import '../../features/auth/login_screen.dart';
 import '../../features/auth/profile_setup_screen.dart';
 import '../../features/auth/register_screen.dart';
 import '../../features/auth/welcome_screen.dart';
-import '../../features/communities/communities_screen.dart';
-import '../../features/communities/community_details_screen.dart';
-import '../../features/communities/create_community_screen.dart';
 import '../../features/home/home_shell.dart';
 import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/profile/edit_profile_screen.dart';
@@ -52,8 +49,8 @@ bool isProtectedLocation(String location) =>
     protectedRoutes.contains(location) ||
     location.startsWith('/profile/') ||
     location.startsWith('/chats/') ||
+    location.startsWith('/calls/') ||
     location.startsWith('/groups/') ||
-    location.startsWith('/communities') ||
     location.startsWith('/notifications') ||
     location.startsWith('/posts/') ||
     location.startsWith('/stories/') ||
@@ -162,20 +159,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/chats/:id',
         builder: (context, state) => ChatScreen(
           conversationId: state.pathParameters['id'] ?? '',
-        ),
-      ),
-      GoRoute(
-        path: '/communities',
-        builder: (context, state) => const CommunitiesScreen(),
-      ),
-      GoRoute(
-        path: '/communities/create',
-        builder: (context, state) => const CreateCommunityScreen(),
-      ),
-      GoRoute(
-        path: '/communities/:id',
-        builder: (context, state) => CommunityDetailsScreen(
-          communityId: state.pathParameters['id'] ?? '',
         ),
       ),
       GoRoute(

@@ -50,18 +50,6 @@ export const CONTENT_EVENT_TYPES = [
 
 export type ContentEventType = (typeof CONTENT_EVENT_TYPES)[number];
 
-/** Kafka topic for community membership events. */
-export const COMMUNITY_EVENTS_TOPIC = 'community.events';
-
-/** Event types produced on the community events topic. */
-export const COMMUNITY_EVENT_TYPES = [
-  'community.membership_requested',
-  'community.membership_approved',
-  'community.membership_rejected',
-] as const;
-
-export type CommunityEventType = (typeof COMMUNITY_EVENT_TYPES)[number];
-
 /** Event types produced on the moderation events topic. */
 export const MODERATION_EVENT_TYPES = [
   'report.created',
@@ -85,7 +73,6 @@ export type DomainEventType =
   | MessagingEventType
   | CallEventType
   | ContentEventType
-  | CommunityEventType
   | ModerationEventType;
 
 export const EVENT_TOPIC_BY_TYPE: Record<DomainEventType, string> = {
@@ -112,9 +99,6 @@ export const EVENT_TOPIC_BY_TYPE: Record<DomainEventType, string> = {
   'story.created': CONTENT_EVENTS_TOPIC,
   'story.deleted': CONTENT_EVENTS_TOPIC,
   'story.expired': CONTENT_EVENTS_TOPIC,
-  'community.membership_requested': COMMUNITY_EVENTS_TOPIC,
-  'community.membership_approved': COMMUNITY_EVENTS_TOPIC,
-  'community.membership_rejected': COMMUNITY_EVENTS_TOPIC,
   'report.created': MODERATION_EVENTS_TOPIC,
   'moderation.action_taken': MODERATION_EVENTS_TOPIC,
 };
@@ -127,7 +111,6 @@ export const EVENT_PRODUCERS = [
   'calls',
   'posts',
   'stories',
-  'communities',
   'moderation',
 ] as const;
 

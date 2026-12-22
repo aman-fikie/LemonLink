@@ -44,7 +44,7 @@ export class ModerationController {
   @ApiOperation({
     summary: 'List reports (platform moderator only)',
     description:
-      'Lists reports by status (default open). Only users with platform role moderator can access; community admins are not platform moderators.',
+      'Lists reports by status (default open). Only users with platform role moderator can access.',
   })
   @ApiOkResponse({ type: ReportListDto })
   @ApiBadRequestResponse({ type: ApiErrorDto })

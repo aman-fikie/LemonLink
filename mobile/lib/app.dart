@@ -8,6 +8,7 @@ import 'core/preferences/app_preferences.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
+import 'features/messaging/session_realtime_coordinator.dart';
 import 'l10n/generated/app_localizations.dart';
 
 class LemonLinkApp extends ConsumerWidget {
@@ -43,6 +44,9 @@ class LemonLinkApp extends ConsumerWidget {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: router,
+      builder: (context, child) => SessionRealtimeCoordinator(
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 }

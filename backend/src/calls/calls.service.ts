@@ -6,13 +6,14 @@ import {
 } from '@nestjs/common';
 import { createHmac } from 'node:crypto';
 import { ConnectionsService } from '../connections/connections.service';
+import { MessagingService } from '../messaging/messaging.service';
 import type { DbClient } from '../common/database-client';
 import { OutboxService } from '../events/outbox.service';
 import { DatabaseService } from '../infra/database.service';
 import { RedisService } from '../infra/redis.service';
 import { RealtimeBus } from '../realtime/realtime.bus';
 import { CallsRepository } from './calls.repository';
-import type { CallRecord, CallStatus } from './calls.types';
+import type { CallRecord, CallStatus, CallType } from './calls.types';
 import { CallDto, CreateCallDto, TurnCredentialsDto } from './dto/calls.dto';
 
 function iso(value: Date | string | null): string | null {
@@ -34,6 +35,7 @@ export class CallsService {
   constructor(
     private readonly repository: CallsRepository,
     private readonly connections: ConnectionsService,
+    private readonly messaging: MessagingService,
     private readonly database: DatabaseService,
     private readonly outbox: OutboxService,
     private readonly bus: RealtimeBus,
@@ -63,18 +65,37 @@ export class CallsService {
           message: 'User not found',
         });
       }
-      if (!(await this.connections.areConnected(callerId, dto.calleeId))) {
+      if (
+        !(await this.connections.findInTransaction(
+          client,
+          callerId,
+          dto.calleeId,
+        ))
+      ) {
         throw this.connectionRequired();
       }
       if (await this.repository.isBlocked(client, callerId, dto.calleeId)) {
         throw this.blocked();
       }
 
-      const callerActive = await this.getActiveCallId(callerId);
+      // Serialize call creation per participant so two concurrent requests
+      // cannot both pass the active-call check.
+      await this.repository.lockCallParticipants(
+        client,
+        callerId,
+        dto.calleeId,
+      );
+      const callerActive = await this.repository.findActiveCallForUser(
+        client,
+        callerId,
+      );
       if (callerActive) {
         throw this.alreadyInCall();
       }
-      const calleeActive = await this.getActiveCallId(dto.calleeId);
+      const calleeActive = await this.repository.findActiveCallForUser(
+        client,
+        dto.calleeId,
+      );
       if (calleeActive) {
         throw this.busy();
       }
@@ -97,8 +118,7 @@ export class CallsService {
         },
       });
 
-      const memberIds = [callerId, dto.calleeId];
-      return { call, memberIds };
+      return { call, caller };
     });
 
     await this.setActiveCall(callerId, result.call.id);
@@ -112,6 +132,9 @@ export class CallsService {
       callerId,
       calleeId: dto.calleeId,
       callType: dto.type,
+      callerUsername: result.caller.username,
+      callerDisplayName: result.caller.display_name,
+      callerAvatarUrl: result.caller.avatar_url,
     });
 
     return this.toDto(result.call);
@@ -130,7 +153,8 @@ export class CallsService {
         throw this.invalidTransition(locked.status);
       }
       if (
-        !(await this.connections.areConnected(
+        !(await this.connections.findInTransaction(
+          client,
           locked.caller_id,
           locked.callee_id,
         ))
@@ -242,26 +266,43 @@ export class CallsService {
   }
 
   getTurnCredentials(userId: string): TurnCredentialsDto {
-    const stunHost = process.env.STUN_HOST ?? 'turn.lemonlink.local';
-    const turnHost = process.env.TURN_HOST ?? 'turn.lemonlink.local';
-    const turnPort = process.env.TURN_PORT ?? '3478';
-    const secret = process.env.TURN_SECRET ?? '';
-    const ttlSeconds = Number(process.env.TURN_CREDENTIAL_TTL_SECONDS ?? 3600);
+    const stunHost = (process.env.STUN_HOST ?? '').trim();
+    const stunPort = (process.env.STUN_PORT ?? '3478').trim() || '3478';
+    const turnHost = (process.env.TURN_HOST ?? '').trim();
+    const turnPort = (process.env.TURN_PORT ?? '3478').trim() || '3478';
+    const secret = (process.env.TURN_SECRET ?? '').trim();
+    const configuredTtl = Number(
+      process.env.TURN_CREDENTIAL_TTL_SECONDS ?? 3600,
+    );
+    const ttlSeconds =
+      Number.isFinite(configuredTtl) && configuredTtl >= 300
+        ? Math.min(Math.floor(configuredTtl), 86400)
+        : 3600;
     const expiry = Math.floor(Date.now() / 1000) + ttlSeconds;
     const username = `${expiry}:${userId}`;
-    let credential: string | undefined;
-    if (secret) {
-      credential = createHmac('sha1', secret).update(username).digest('base64');
-    }
+    const credential = secret
+      ? createHmac('sha1', secret).update(username).digest('base64')
+      : undefined;
 
-    const iceServers: TurnCredentialsDto['iceServers'] = [
-      { urls: `stun:${stunHost}:3478` },
-    ];
-    if (secret) {
+    const iceServers: TurnCredentialsDto['iceServers'] = [];
+    if (stunHost) {
+      iceServers.push({ urls: `stun:${stunHost}:${stunPort}` });
+    } else {
+      // Public STUN fallback so calls work without a local STUN host.
+      iceServers.push(
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+      );
+    }
+    if (secret && turnHost && credential) {
+      const host =
+        turnHost.includes(':') && !turnHost.startsWith('[')
+          ? `[${turnHost}]`
+          : turnHost;
       iceServers.push({
         urls: [
-          `turn:${turnHost}:${turnPort}?transport=udp`,
-          `turn:${turnHost}:${turnPort}?transport=tcp`,
+          `turn:${host}:${turnPort}?transport=udp`,
+          `turn:${host}:${turnPort}?transport=tcp`,
         ],
         username,
         credential,
@@ -355,6 +396,9 @@ export class CallsService {
     status: CallStatus,
     reason: string,
   ): Promise<CallRecord> {
+    let historyRow: any = null;
+    let historyCreated = false;
+    let historyConversationId: string | null = null;
     const call = await this.database.withTransaction(async (client) => {
       const locked = await this.repository.lockCall(client, callId);
       if (!locked) {
@@ -372,9 +416,10 @@ export class CallsService {
       ) {
         return locked;
       }
+      const endedAt = new Date();
       const updated = await this.repository.updateCall(client, callId, {
         status,
-        endedAt: new Date(),
+        endedAt,
         endedBy: userId,
       });
       if (!updated) {
@@ -406,12 +451,85 @@ export class CallsService {
           },
         });
       }
+
+      // Persist one call-history item in the private conversation.
+      const conversation =
+        await this.messaging.ensureDirectConversationInTransaction(
+          client,
+          locked.caller_id,
+          locked.callee_id,
+        );
+      historyConversationId = conversation.id;
+      const finalStatus = this.mapCallHistoryStatus(status);
+      const answeredAt = locked.answered_at
+        ? new Date(locked.answered_at)
+        : null;
+      const durationSeconds =
+        answeredAt && finalStatus === 'completed'
+          ? Math.max(
+              0,
+              Math.round(
+                (endedAt.getTime() - answeredAt.getTime()) / 1000,
+              ),
+            )
+          : answeredAt
+            ? Math.max(
+                0,
+                Math.round(
+                  (endedAt.getTime() - answeredAt.getTime()) / 1000,
+                ),
+              )
+            : null;
+      const result = await this.messaging.createSystemMessageInTransaction(
+        client,
+        {
+          conversationId: conversation.id,
+          senderId: locked.caller_id,
+          body: this.callHistoryBody(
+            locked.type,
+            finalStatus,
+            durationSeconds,
+          ),
+          metadata: {
+            kind: 'call',
+            callId: locked.id,
+            callType: locked.type,
+            status: finalStatus,
+            startedAt: new Date(locked.started_at).toISOString(),
+            answeredAt: answeredAt ? answeredAt.toISOString() : null,
+            endedAt: endedAt.toISOString(),
+            durationSeconds,
+          },
+          clientEventId: `call:${locked.id}`,
+        },
+      );
+      historyRow = result.row;
+      historyCreated = result.created;
+
       return updated;
     });
 
     this.clearRingTimer(callId);
     await this.clearActiveCall(call.caller_id, call.id);
     await this.clearActiveCall(call.callee_id, call.id);
+
+    if (
+      historyCreated &&
+      historyRow &&
+      historyConversationId
+    ) {
+      const dto = this.messaging.toMessageDto(
+        historyRow as Parameters<typeof this.messaging.toMessageDto>[0],
+      );
+      this.bus.publish({
+        type: 'message.created',
+        conversationId: historyConversationId,
+        message: dto,
+        senderId: call.caller_id,
+        recipientId: call.callee_id,
+      });
+    }
+
     return call;
   }
 
@@ -433,14 +551,18 @@ export class CallsService {
     calleeId: string,
   ): Promise<void> {
     try {
+      let historyRow: any = null;
+      let historyCreated = false;
+      let historyConversationId: string | null = null;
       const call = await this.database.withTransaction(async (client) => {
         const locked = await this.repository.lockCall(client, callId);
         if (!locked || locked.status !== 'ringing') {
           return null;
         }
+        const endedAt = new Date();
         const updated = await this.repository.updateCall(client, callId, {
           status: 'missed',
-          endedAt: new Date(),
+          endedAt,
         });
         if (!updated) return null;
         await this.outbox.record(client, {
@@ -449,6 +571,36 @@ export class CallsService {
           producer: 'calls',
           payload: { callId, callerId, calleeId },
         });
+
+        const conversation =
+          await this.messaging.ensureDirectConversationInTransaction(
+            client,
+            locked.caller_id,
+            locked.callee_id,
+          );
+        historyConversationId = conversation.id;
+        const result = await this.messaging.createSystemMessageInTransaction(
+          client,
+          {
+            conversationId: conversation.id,
+            senderId: locked.caller_id,
+            body: this.callHistoryBody(locked.type, 'missed', null),
+            metadata: {
+              kind: 'call',
+              callId: locked.id,
+              callType: locked.type,
+              status: 'missed',
+              startedAt: new Date(locked.started_at).toISOString(),
+              answeredAt: null,
+              endedAt: endedAt.toISOString(),
+              durationSeconds: null,
+            },
+            clientEventId: `call:${locked.id}`,
+          },
+        );
+        historyRow = result.row;
+        historyCreated = result.created;
+
         return updated;
       });
       if (!call) return;
@@ -468,41 +620,20 @@ export class CallsService {
         calleeId,
         reason: 'missed',
       });
+
+      if (historyCreated && historyRow && historyConversationId) {
+        const dto = this.messaging.toMessageDto(historyRow);
+        this.bus.publish({
+          type: 'message.created',
+          conversationId: historyConversationId,
+          message: dto,
+          senderId: callerId,
+          recipientId: calleeId,
+        });
+      }
     } catch {
       // Ignore; the call may already be handled.
     }
-  }
-
-  private async getActiveCallId(userId: string): Promise<string | null> {
-    const local = this.localActive.get(userId);
-    if (local) return local;
-    try {
-      const redisClient = this.redis?.client as {
-        get?: (key: string) => Promise<string | null>;
-      };
-      if (redisClient?.get) {
-        const value = await redisClient.get(`call:active:${userId}`);
-        if (value) {
-          this.localActive.set(userId, value);
-          return value;
-        }
-      }
-    } catch {
-      // Redis unavailable; fall back to local state.
-    }
-    // DB fallback
-    try {
-      const call = await this.database.withTransaction(async (client) =>
-        this.repository.findActiveCallForUser(client, userId),
-      );
-      if (call) {
-        this.localActive.set(userId, call.id);
-        return call.id;
-      }
-    } catch {
-      // ignore
-    }
-    return null;
   }
 
   private async setActiveCall(userId: string, callId: string): Promise<void> {
@@ -552,6 +683,40 @@ export class CallsService {
       clearTimeout(timer);
       this.ringTimers.delete(callId);
     }
+  }
+
+  private mapCallHistoryStatus(status: CallStatus): string {
+    switch (status) {
+      case 'ended':
+        return 'completed';
+      case 'declined':
+        return 'rejected';
+      case 'missed':
+        return 'missed';
+      case 'failed':
+        return 'failed';
+      case 'cancelled':
+        return 'cancelled';
+      default:
+        return status;
+    }
+  }
+
+  private callHistoryBody(
+    type: CallType,
+    status: string,
+    durationSeconds: number | null,
+  ): string {
+    const label = type === 'video' ? 'Video call' : 'Audio call';
+    const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
+    if (durationSeconds !== null && status === 'completed') {
+      const minutes = Math.floor(durationSeconds / 60)
+        .toString()
+        .padStart(2, '0');
+      const seconds = (durationSeconds % 60).toString().padStart(2, '0');
+      return `${label} • ${statusLabel} • ${minutes}:${seconds}`;
+    }
+    return `${label} • ${statusLabel}`;
   }
 
   private toDto(call: CallRecord): CallDto {

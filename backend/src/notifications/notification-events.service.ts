@@ -511,62 +511,6 @@ export class NotificationEventsService {
           ),
         };
       }
-      case 'community.membership_requested': {
-        const communityId = asString(p.communityId);
-        const requestId = asString(p.requestId);
-        const requesterId = asString(p.userId);
-        const ownerId = asString(p.ownerId);
-        if (!communityId || !requestId || !requesterId) {
-          return { eventType: envelope.eventType, recipients: [] };
-        }
-        const admins = await this.repository.findCommunityAdminIds(
-          client,
-          communityId,
-        );
-        const recipients =
-          admins.length > 0 ? admins : ownerId ? [ownerId] : [];
-        const allowed = await this.repository.filteredUserIds(
-          client,
-          requesterId,
-          recipients,
-        );
-        return {
-          eventType: envelope.eventType,
-          recipients: compact(
-            allowed.map((userId) =>
-              base(
-                userId,
-                'community_requested',
-                requesterId,
-                'community',
-                communityId,
-                { communityId, requestId, userId: requesterId },
-              ),
-            ),
-          ),
-        };
-      }
-      case 'community.membership_approved':
-      case 'community.membership_rejected': {
-        const communityId = asString(p.communityId);
-        const requestId = asString(p.requestId);
-        const userId = asString(p.userId);
-        const reviewedBy = asString(p.reviewedBy);
-        const type: NotificationType =
-          envelope.eventType === 'community.membership_approved'
-            ? 'community_approved'
-            : 'community_rejected';
-        return {
-          eventType: envelope.eventType,
-          recipients: compact([
-            base(userId, type, reviewedBy, 'community', communityId, {
-              communityId,
-              requestId,
-              reviewedBy,
-            }),
-          ]),
-        };
-      }
       case 'moderation.action_taken': {
         const reportId = asString(p.reportId);
         const affectedUserId = asString(p.affectedUserId);

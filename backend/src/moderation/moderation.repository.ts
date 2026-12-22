@@ -247,17 +247,6 @@ export class ModerationRepository {
       );
       return result.rows[0] ?? null;
     }
-    if (targetType === 'community') {
-      const result = await runQuery<ReportTargetRecord>(
-        client,
-        `SELECT c.id, c.owner_id AS author_id
-         FROM communities c
-         WHERE c.id = $2
-         LIMIT 1`,
-        [reporterId, targetId],
-      );
-      return result.rows[0] ?? null;
-    }
     return null;
   }
 
@@ -298,14 +287,6 @@ export class ModerationRepository {
         [targetId],
       );
       return result.rows[0]?.sender_id ?? null;
-    }
-    if (targetType === 'community') {
-      const result = await runQuery<{ owner_id: string }>(
-        client,
-        `SELECT owner_id FROM communities WHERE id = $1 LIMIT 1`,
-        [targetId],
-      );
-      return result.rows[0]?.owner_id ?? null;
     }
     return null;
   }

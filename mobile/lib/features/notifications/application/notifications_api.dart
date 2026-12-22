@@ -13,6 +13,7 @@ abstract class NotificationsApi {
     String accessToken, {
     int limit = 20,
     String? cursor,
+    List<String>? excludeTypes,
   });
 
   Future<int> getUnreadCount(String accessToken);
@@ -49,6 +50,7 @@ class HttpNotificationsApi implements NotificationsApi {
     String accessToken, {
     int limit = 20,
     String? cursor,
+    List<String>? excludeTypes,
   }) async {
     final json = await _sendJson(
       'GET',
@@ -57,6 +59,8 @@ class HttpNotificationsApi implements NotificationsApi {
       query: {
         'limit': '$limit',
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+        if (excludeTypes != null && excludeTypes.isNotEmpty)
+          'excludeTypes': excludeTypes.join(','),
       },
     );
     return NotificationPage.fromJson(json);

@@ -240,26 +240,30 @@ class FakeNotificationsApi implements NotificationsApi {
     String accessToken, {
     int limit = 20,
     String? cursor,
+    List<String>? excludeTypes,
   }) async {
     calls.add('list:${cursor ?? 'start'}');
     if (loadError != null) throw loadError!;
+    final filtered = excludeTypes == null || excludeTypes.isEmpty
+        ? items
+        : items.where((item) => !excludeTypes.contains(item.type)).toList();
     final offset = int.tryParse(cursor ?? '') ?? 0;
     final size = limit < pageSize ? limit : pageSize;
-    final page = items.skip(offset).take(size).toList();
-    final next = offset + page.length < items.length
+    final page = filtered.skip(offset).take(size).toList();
+    final next = offset + page.length < filtered.length
         ? '${offset + page.length}'
         : null;
     return NotificationPage(
       items: page,
       nextCursor: next,
-      unreadCount: _unreadCount,
+      unreadCount: filtered.where((item) => !item.isRead).length,
     );
   }
 
   @override
   Future<int> getUnreadCount(String accessToken) async {
     calls.add('unread');
-    return _unreadCount;
+    return items.where((item) => !item.isRead).length;
   }
 
   @override
@@ -357,6 +361,15 @@ class FakeRealtimeClient implements MessagingRealtimeClient {
   void send(String event, Map<String, dynamic> payload) {}
 
   @override
+  Future<Map<String, dynamic>> sendWithAck(
+    String event,
+    Map<String, dynamic> payload, {
+    Duration timeout = const Duration(seconds: 12),
+  }) {
+    return Future<Map<String, dynamic>>.error(const RealtimeSendException());
+  }
+
+  @override
   void dispose() {
     unawaited(_controller.close());
   }
@@ -440,7 +453,9 @@ void _setPhoneViewport(WidgetTester tester) {
 Future<void> _openNotifications(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 1700));
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('Notifications'));
+  await tester.tap(find.text('Profile'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Notifications'));
   await tester.pumpAndSettle();
 }
 
@@ -474,23 +489,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1700));
       await tester.pumpAndSettle();
 
-      final badge = find.byKey(const ValueKey('notification-unread-badge'));
-      expect(badge, findsOneWidget);
-      expect(
-        find.descendant(of: badge, matching: find.text('2')),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.byTooltip('Notifications'));
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Notifications'));
       await tester.pumpAndSettle();
       expect(find.text('Notifications'), findsOneWidget);
-      expect(find.text('2 unread'), findsOneWidget);
+      expect(find.text('1 unread'), findsOneWidget);
       expect(
         find.text('Dawit Kebede sent you a Lemon Exchange request.'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Dawit Kebede sent you a message.'),
         findsOneWidget,
       );
       expect(realtime.connectCalls, 1);
@@ -504,7 +510,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.text('1 unread'), findsOneWidget);
+      expect(find.text('0 unread'), findsOneWidget);
     });
 
     testWidgets('marks all notifications read', (tester) async {
@@ -538,7 +544,7 @@ void main() {
           for (var i = 0; i < 25; i += 1)
             _notification(
               id: 'n$i',
-              type: 'message_received',
+              type: 'exchange_requested',
               actor: _actor(
                 id: 'user-$i',
                 username: 'user_$i',
@@ -567,11 +573,11 @@ void main() {
       await tester.tap(find.text('Load more'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Actor 24 sent you a message.'),
+        find.text('Actor 24 sent you a Lemon Exchange request.'),
         400,
         scrollable: find.byType(Scrollable).last,
       );
-      expect(find.text('Actor 24 sent you a message.'), findsOneWidget);
+      expect(find.text('Actor 24 sent you a Lemon Exchange request.'), findsOneWidget);
     });
 
     testWidgets('shows a retry state when loading fails', (tester) async {
@@ -605,10 +611,10 @@ void main() {
 
       final live = _notification(
         id: 'n-live',
-        type: 'community_approved',
-        entityType: 'community',
-        entityId: 'community-1',
-        payload: {'communityId': 'community-1'},
+        type: 'group_added',
+        entityType: 'group',
+        entityId: 'group-1',
+        payload: {'groupId': 'group-1'},
       );
       realtime.emit(RealtimeNotificationNew(live));
       await tester.pumpAndSettle();
@@ -617,9 +623,7 @@ void main() {
 
       expect(find.text('2 unread'), findsOneWidget);
       expect(
-        find.text(
-          'Dawit Kebede approved your request to join a community.',
-        ),
+        find.text('Dawit Kebede added you to a group.'),
         findsOneWidget,
       );
     });
@@ -636,7 +640,9 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 1700));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('ማሳወቂያዎች'));
+      await tester.tap(find.text('መገለጫ'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ማሳወቂያዎች'));
       await tester.pumpAndSettle();
       expect(find.text('ማሳወቂያዎች'), findsOneWidget);
       expect(
@@ -709,16 +715,6 @@ void main() {
           ),
         ),
         '/stories/author-1',
-      );
-      expect(
-        notificationRoute(
-          _notification(
-            type: 'community_requested',
-            entityType: 'community',
-            entityId: 'community-1',
-          ),
-        ),
-        '/communities/community-1',
       );
       expect(
         notificationRoute(

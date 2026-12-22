@@ -39,8 +39,6 @@ String moderationTargetTypeLabel(AppLocalizations l10n, ReportTargetType type) {
       return l10n.moderationReportStoryAction;
     case ReportTargetType.message:
       return l10n.moderationReportMessageAction;
-    case ReportTargetType.community:
-      return l10n.moderationReportCommunityAction;
   }
 }
 

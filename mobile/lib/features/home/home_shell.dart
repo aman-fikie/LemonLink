@@ -6,6 +6,8 @@ import '../../core/widgets/widgets.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../auth/application/auth_controller.dart';
 import '../discovery/discover_people_screen.dart';
+import '../messaging/application/group_controller.dart';
+import '../messaging/application/messaging_controller.dart';
 import '../messaging/application/messaging_realtime.dart';
 import '../messaging/messages_screen.dart';
 import '../notifications/application/notifications_controller.dart';
@@ -29,9 +31,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   void initState() {
     super.initState();
     Future<void>.microtask(() {
-      if (mounted) {
-        ref.read(notificationsControllerProvider.notifier).load();
-      }
+      if (!mounted) return;
+      ref.read(notificationsControllerProvider.notifier).load();
+      ref.read(conversationListControllerProvider.notifier).load(silent: true);
+      ref.read(groupListControllerProvider.notifier).load(silent: true);
     });
   }
 
@@ -39,50 +42,18 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget build(BuildContext context) {
     final index = ref.watch(homeTabProvider);
     final l10n = AppLocalizations.of(context);
-    final unreadCount =
-        ref.watch(notificationsControllerProvider.select((s) => s.unreadCount));
+    final convState = ref.watch(conversationListControllerProvider);
+    final groupState = ref.watch(groupListControllerProvider);
+    final chatUnread = convState.conversations.fold<int>(
+          0,
+          (sum, item) => sum + item.unreadCount,
+        ) +
+        groupState.groups.fold<int>(0, (sum, item) => sum + item.unreadCount);
 
     return Scaffold(
       appBar: AppBar(
         title: const LemonWordmark(markSize: 26, fontSize: 15),
         actions: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              IconButton(
-                tooltip: l10n.notificationsTitle,
-                icon: const Icon(Icons.notifications_none_rounded),
-                onPressed: () => context.push('/notifications'),
-              ),
-              if (unreadCount > 0)
-                Positioned(
-                  right: 4,
-                  top: 4,
-                  child: IgnorePointer(
-                    child: Container(
-                      key: const ValueKey('notification-unread-badge'),
-                      constraints: const BoxConstraints(minWidth: 18),
-                      height: 18,
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.error,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Text(
-                        unreadCount > 99 ? '99+' : '$unreadCount',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onError,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          height: 1,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
           IconButton(
             tooltip: l10n.logoutButton,
             icon: const Icon(Icons.logout_rounded),
@@ -130,6 +101,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             label: l10n.messagesTab,
             icon: Icons.chat_bubble_outline_rounded,
             selectedIcon: Icons.chat_bubble_rounded,
+            badgeCount: chatUnread,
           ),
           AppNavDestination(
             label: l10n.profileTab,

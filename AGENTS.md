@@ -39,7 +39,6 @@ Forbidden:
 - Audio/video calls only between connections.
 - Stories expire after 24 hours.
 - Posts and stories have `public` and `connections` visibility.
-- Community membership needs administrator approval.
 - Notifications work in-app and by push.
 - Blocking is full blocking, in both directions.
 - Age-appropriate safety and privacy safeguards; minimum age 13+.

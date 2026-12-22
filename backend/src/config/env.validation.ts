@@ -164,6 +164,51 @@ export class EnvironmentVariables {
   @IsNotEmpty()
   MEDIA_DIR: string = 'uploads';
 
+  /** Optional STUN host returned to WebRTC clients. */
+  @IsOptional()
+  @IsString()
+  STUN_HOST?: string;
+
+  /** STUN port paired with STUN_HOST. */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && value.trim() !== '' ? Number(value) : value,
+  )
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  STUN_PORT?: number;
+
+  /** Public/reachable TURN host returned to WebRTC clients. */
+  @IsOptional()
+  @IsString()
+  TURN_HOST?: string;
+
+  /** TURN listening port. */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && value.trim() !== '' ? Number(value) : value,
+  )
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  TURN_PORT?: number;
+
+  /** Shared coturn static-auth-secret used to sign short-lived credentials. */
+  @IsOptional()
+  @IsString()
+  TURN_SECRET?: string;
+
+  /** Lifetime of generated TURN credentials in seconds. */
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && value.trim() !== '' ? Number(value) : value,
+  )
+  @IsOptional()
+  @IsInt()
+  @Min(300)
+  @Max(86400)
+  TURN_CREDENTIAL_TTL_SECONDS?: number;
+
   /** Optional APNs provider settings for iOS push (no Firebase). */
   @IsOptional()
   @IsString()

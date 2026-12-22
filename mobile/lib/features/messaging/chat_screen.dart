@@ -82,14 +82,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (otherId == null || otherId.isEmpty) {
       return;
     }
+    final other = chatState.conversation?.otherUser;
     final controller = ref.read(callControllerProvider.notifier);
-    await controller.startCall(calleeId: otherId, video: video);
+    final call = await controller.startCall(
+      calleeId: otherId,
+      video: video,
+      calleeName: other?.displayName,
+      calleeAvatarUrl: other?.avatarUrl,
+    );
     if (!mounted) {
       return;
     }
-    final callState = ref.read(callControllerProvider);
-    if (callState.phase == CallPhase.failed) {
+    if (call == null) {
       final l10n = AppLocalizations.of(context);
+      final callState = ref.read(callControllerProvider);
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -99,10 +105,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         );
       return;
     }
-    final callId = callState.call?.id;
-    if (callId != null) {
-      context.push('/calls/$callId');
-    }
+    await context.push('/calls/${call.id}');
   }
 
   Future<void> _send() async {
@@ -110,6 +113,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (text.isEmpty) {
       return;
     }
+    _textController.clear();
+    setState(() {});
     final controller = ref.read(
       chatControllerProvider(widget.conversationId).notifier,
     );
@@ -118,8 +123,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       return;
     }
     if (error == null) {
-      _textController.clear();
-      setState(() {});
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
           0,
@@ -128,7 +131,42 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         );
       }
     } else {
-      _showError(error);
+      final failed = _failedMessageWithBody(text);
+      _showError(
+        error,
+        onRetry: failed == null ? null : () => _retryMessage(failed),
+      );
+    }
+  }
+
+  ChatMessage? _failedMessageWithBody(String body) {
+    final messages = ref
+        .read(chatControllerProvider(widget.conversationId))
+        .messages;
+    for (final message in messages) {
+      if (message.isMine(message.sender.id) &&
+          message.status == MessageDeliveryStatus.failed &&
+          message.body == body) {
+        return message;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _retryMessage(ChatMessage message) async {
+    final controller = ref.read(
+      chatControllerProvider(widget.conversationId).notifier,
+    );
+    final error = await controller.retryMessage(message);
+    if (!mounted) {
+      return;
+    }
+    if (error != null) {
+      final failed = _failedMessageWithBody(message.body ?? '');
+      _showError(
+        error,
+        onRetry: failed == null ? null : () => _retryMessage(failed),
+      );
     }
   }
 
@@ -167,12 +205,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  void _showError(Object error) {
+  void _showError(Object error, {VoidCallback? onRetry}) {
     final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text(messagingErrorMessage(l10n, error))),
+        SnackBar(
+          content: Text(messagingErrorMessage(l10n, error)),
+          action: onRetry == null
+              ? null
+              : SnackBarAction(label: l10n.retryButton, onPressed: onRetry),
+        ),
       );
   }
 
@@ -351,12 +394,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               );
             }
             final message = state.messages[index];
+            if (message.type == 'system' &&
+                message.metadata?['kind'] == 'call') {
+              return _CallHistoryItem(
+                key: ValueKey(message.id),
+                message: message,
+                l10n: l10n,
+              );
+            }
             final isMine = message.isMine(userId);
             return _MessageBubble(
               key: ValueKey(message.id),
               message: message,
               isMine: isMine,
-              onLongPress: message.deleted
+              onRetry: isMine && message.status == MessageDeliveryStatus.failed
+                  ? () => _retryMessage(message)
+                  : null,
+              onLongPress: message.deleted || message.isLocal
                   ? null
                   : isMine
                       ? () => _confirmDelete(message)
@@ -378,11 +432,13 @@ class _MessageBubble extends StatelessWidget {
     required this.message,
     required this.isMine,
     this.onLongPress,
+    this.onRetry,
   });
 
   final ChatMessage message;
   final bool isMine;
   final VoidCallback? onLongPress;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -446,7 +502,10 @@ class _MessageBubble extends StatelessWidget {
               ),
               if (isMine && !message.deleted) ...[
                 const SizedBox(width: 4),
-                _DeliveryIndicator(status: message.status),
+                _DeliveryIndicator(
+                  status: message.status,
+                  onRetry: onRetry,
+                ),
               ],
             ],
           ),
@@ -457,9 +516,10 @@ class _MessageBubble extends StatelessWidget {
 }
 
 class _DeliveryIndicator extends StatelessWidget {
-  const _DeliveryIndicator({required this.status});
+  const _DeliveryIndicator({required this.status, this.onRetry});
 
   final MessageDeliveryStatus status;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -471,6 +531,10 @@ class _DeliveryIndicator extends StatelessWidget {
     final IconData icon;
     final Color color;
     switch (status) {
+      case MessageDeliveryStatus.sending:
+        label = l10n.messageStatusSending;
+        icon = Icons.schedule_rounded;
+        color = scheme.onSurfaceVariant;
       case MessageDeliveryStatus.sent:
         label = l10n.messageStatusSent;
         icon = Icons.check_rounded;
@@ -483,11 +547,142 @@ class _DeliveryIndicator extends StatelessWidget {
         label = l10n.messageStatusRead;
         icon = Icons.done_all_rounded;
         color = colors.link;
+      case MessageDeliveryStatus.failed:
+        label = l10n.messageStatusFailed;
+        icon = Icons.error_outline_rounded;
+        color = scheme.error;
     }
 
-    return Tooltip(
+    final indicator = Tooltip(
       message: label,
       child: Icon(icon, size: 16, color: color, semanticLabel: label),
+    );
+    if (status == MessageDeliveryStatus.failed && onRetry != null) {
+      return Semantics(
+        button: true,
+        label: label,
+        child: InkWell(
+          onTap: onRetry,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: indicator,
+          ),
+        ),
+      );
+    }
+    return indicator;
+  }
+}
+
+class _CallHistoryItem extends StatelessWidget {
+  const _CallHistoryItem({
+    super.key,
+    required this.message,
+    required this.l10n,
+  });
+
+  final ChatMessage message;
+  final AppLocalizations l10n;
+
+  String _formatDuration(int seconds) {
+    final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
+    final remainder = (seconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$remainder';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final metadata = message.metadata ?? const <String, dynamic>{};
+    final isVideo = metadata['callType'] == 'video';
+    final status = (metadata['status'] as String?) ?? 'completed';
+    final startedAt = (metadata['startedAt'] as String?) ?? message.createdAt;
+    final durationSeconds = (metadata['durationSeconds'] as num?)?.toInt();
+    final date = parseMessageDate(startedAt);
+
+    final Color statusColor;
+    final String statusLabel;
+    switch (status) {
+      case 'completed':
+        statusColor = Colors.green;
+        statusLabel = 'Completed';
+      case 'missed':
+        statusColor = scheme.error;
+        statusLabel = 'Missed';
+      case 'rejected':
+        statusColor = scheme.error;
+        statusLabel = 'Rejected';
+      case 'failed':
+        statusColor = scheme.error;
+        statusLabel = 'Failed';
+      case 'cancelled':
+        statusColor = scheme.onSurfaceVariant;
+        statusLabel = 'Cancelled';
+      default:
+        statusColor = scheme.onSurfaceVariant;
+        statusLabel = status;
+    }
+
+    final icon = isVideo ? Icons.videocam_rounded : Icons.call_rounded;
+    final title = isVideo ? 'Video call' : 'Audio call';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: statusColor, size: 22),
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        durationSeconds != null && status == 'completed'
+                            ? '$statusLabel • ${_formatDuration(durationSeconds)}'
+                            : statusLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: statusColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              date == null
+                  ? ''
+                  : '${MaterialLocalizations.of(context).formatShortDate(date)} '
+                      '${formatClockTime(context, startedAt)}',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

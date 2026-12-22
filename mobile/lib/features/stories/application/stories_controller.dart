@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -25,6 +27,7 @@ class StoriesState {
     this.error,
     this.creating = false,
     this.deletingIds = const {},
+    this.ownStoryHighlighted = false,
   });
 
   final StoriesStatus status;
@@ -32,6 +35,7 @@ class StoriesState {
   final Object? error;
   final bool creating;
   final Set<String> deletingIds;
+  final bool ownStoryHighlighted;
 
   bool isDeleting(String storyId) => deletingIds.contains(storyId);
 
@@ -54,6 +58,7 @@ class StoriesState {
     bool clearError = false,
     bool? creating,
     Set<String>? deletingIds,
+    bool? ownStoryHighlighted,
   }) {
     return StoriesState(
       status: status ?? this.status,
@@ -61,6 +66,7 @@ class StoriesState {
       error: clearError ? null : (error ?? this.error),
       creating: creating ?? this.creating,
       deletingIds: deletingIds ?? this.deletingIds,
+      ownStoryHighlighted: ownStoryHighlighted ?? this.ownStoryHighlighted,
     );
   }
 }
@@ -68,8 +74,17 @@ class StoriesState {
 class StoriesController extends StateNotifier<StoriesState> {
   StoriesController(this._api, this._auth) : super(const StoriesState());
 
+  static const Duration ownStoryHighlightDuration = Duration(seconds: 3);
+
   final StoriesApi _api;
   final AuthController _auth;
+  Timer? _ownStoryHighlightTimer;
+
+  @override
+  void dispose() {
+    _ownStoryHighlightTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> load({bool silent = false}) async {
     if (!silent) {
@@ -98,7 +113,7 @@ class StoriesController extends StateNotifier<StoriesState> {
   }) async {
     state = state.copyWith(creating: true);
     try {
-      await _auth.withAccessToken(
+      final created = await _auth.withAccessToken(
         (token) => _api.createStory(
           token,
           caption: caption,
@@ -108,6 +123,8 @@ class StoriesController extends StateNotifier<StoriesState> {
       );
       if (!mounted) return null;
       state = state.copyWith(creating: false);
+      _applyCreatedStory(created);
+      _highlightOwnStory();
       await load(silent: true);
       return null;
     } catch (error) {
@@ -116,6 +133,35 @@ class StoriesController extends StateNotifier<StoriesState> {
       }
       return error;
     }
+  }
+
+  void _applyCreatedStory(Story created) {
+    final groups = [...state.groups];
+    final index =
+        groups.indexWhere((group) => group.author.id == created.author.id);
+    if (index == -1) {
+      groups.insert(0, StoryGroup(author: created.author, stories: [created]));
+    } else {
+      final existing = groups[index];
+      groups[index] = StoryGroup(
+        author: existing.author,
+        stories: [
+          created,
+          ...existing.stories.where((story) => story.id != created.id),
+        ],
+      );
+    }
+    state = state.copyWith(groups: groups);
+  }
+
+  void _highlightOwnStory() {
+    _ownStoryHighlightTimer?.cancel();
+    state = state.copyWith(ownStoryHighlighted: true);
+    _ownStoryHighlightTimer = Timer(ownStoryHighlightDuration, () {
+      if (mounted) {
+        state = state.copyWith(ownStoryHighlighted: false);
+      }
+    });
   }
 
   Future<Object?> deleteStory(String storyId) async {

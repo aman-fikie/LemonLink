@@ -160,6 +160,9 @@ export class MessageDto {
 
   @ApiProperty({ example: 'client-2f9d7a0e', nullable: true })
   clientEventId!: string | null;
+
+  @ApiProperty({ example: null, nullable: true })
+  metadata!: Record<string, unknown> | null;
 }
 
 export class MessageListDto {

@@ -115,11 +115,28 @@ class RealtimeCallIncoming extends RealtimeEvent {
     required this.callId,
     required this.callerId,
     required this.type,
+    this.callerUsername,
+    this.callerDisplayName,
+    this.callerAvatarUrl,
   });
 
   final String callId;
   final String callerId;
   final String type;
+  final String? callerUsername;
+  final String? callerDisplayName;
+  final String? callerAvatarUrl;
+}
+
+/// Thrown when a Socket.IO send cannot be acknowledged (disconnected or
+/// timeout). The chat controller falls back to REST in that case.
+class RealtimeSendException implements Exception {
+  const RealtimeSendException([this.message = 'Realtime send unavailable']);
+
+  final String message;
+
+  @override
+  String toString() => 'RealtimeSendException($message)';
 }
 
 class RealtimeCallAccepted extends RealtimeEvent {
@@ -191,6 +208,14 @@ abstract class MessagingRealtimeClient {
   void dispose();
 
   void send(String event, Map<String, dynamic> payload);
+
+  /// Emits [event] and waits for the server acknowledgement envelope.
+  /// Throws [RealtimeSendException] when the socket cannot deliver or ack.
+  Future<Map<String, dynamic>> sendWithAck(
+    String event,
+    Map<String, dynamic> payload, {
+    Duration timeout = const Duration(seconds: 12),
+  });
 }
 
 /// Socket.IO implementation. Connects with the access JWT in the handshake
@@ -201,7 +226,19 @@ class SocketIoMessagingRealtimeClient implements MessagingRealtimeClient {
   final StreamController<RealtimeEvent> _events =
       StreamController<RealtimeEvent>.broadcast();
   io.Socket? _socket;
-  bool _lastNotifiedConnected = false;
+  Future<void>? _connecting;
+  Completer<void>? _connectCompleter;
+  Timer? _connectTimeout;
+  // The UI starts in the connected state, so a failed initial handshake must
+  // emit `false` to show the reconnecting banner.
+  bool _lastNotifiedConnected = true;
+
+  static const _authErrorCodes = <String>{
+    'UNAUTHORIZED',
+    'TOKEN_EXPIRED',
+    'INVALID_TOKEN',
+    'SESSION_REVOKED',
+  };
 
   @override
   Stream<RealtimeEvent> get events => _events.stream;
@@ -210,15 +247,35 @@ class SocketIoMessagingRealtimeClient implements MessagingRealtimeClient {
   bool get isConnected => _socket?.connected ?? false;
 
   @override
-  Future<void> connect(String accessToken) async {
+  Future<void> connect(String accessToken) {
     final existing = _socket;
+    if (existing != null && existing.connected) {
+      return Future<void>.value();
+    }
+    final pending = _connecting;
+    if (pending != null) {
+      return pending;
+    }
+
     if (existing != null) {
-      if (existing.connected) {
-        return;
-      }
       existing.dispose();
       _socket = null;
     }
+
+    final completer = Completer<void>();
+    _connectCompleter = completer;
+    late final Future<void> future;
+    future = completer.future.whenComplete(() {
+      _connectTimeout?.cancel();
+      _connectTimeout = null;
+      if (identical(_connecting, future)) {
+        _connecting = null;
+      }
+      if (identical(_connectCompleter, completer)) {
+        _connectCompleter = null;
+      }
+    });
+    _connecting = future;
 
     final socket = io.io(
       ApiConfig.socketUrl,
@@ -226,7 +283,6 @@ class SocketIoMessagingRealtimeClient implements MessagingRealtimeClient {
           .setTransports(['websocket'])
           .setAuth({'token': accessToken})
           .enableReconnection()
-          .setReconnectionAttempts(5)
           .setReconnectionDelay(1000)
           .setReconnectionDelayMax(5000)
           .disableAutoConnect()
@@ -234,9 +290,34 @@ class SocketIoMessagingRealtimeClient implements MessagingRealtimeClient {
     );
     _socket = socket;
 
-    socket.onConnect((_) => _notifyConnection(true));
+    _connectTimeout = Timer(const Duration(seconds: 12), () {
+      if (!completer.isCompleted) {
+        completer.completeError(
+          const RealtimeSendException('Realtime connection timed out'),
+        );
+      }
+    });
+
+    socket.onConnect((_) {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+      _notifyConnection(true);
+    });
     socket.onDisconnect((_) => _notifyConnection(false));
-    socket.onConnectError((_) => _notifyConnection(false));
+    socket.onConnectError((error) {
+      _notifyConnection(false);
+      final message = '$error';
+      final isAuthError = _authErrorCodes.any(message.contains);
+      if (!completer.isCompleted) {
+        completer.completeError(RealtimeSendException(message));
+      }
+      // The handshake rejected an expired or revoked token. Ask the manager
+      // to reconnect with a refreshed access token.
+      if (isAuthError) {
+        _add(const RealtimeAuthExpired());
+      }
+    });
     socket.on('auth:expired', (_) => _add(const RealtimeAuthExpired()));
     socket.on('message:new', _onMessageNew);
     socket.on('message:deleted', _onMessageDeleted);
@@ -258,10 +339,21 @@ class SocketIoMessagingRealtimeClient implements MessagingRealtimeClient {
     socket.on('call:ice-candidate', _onCallIceCandidate);
 
     socket.connect();
+    return future;
   }
 
   @override
   void disconnect() {
+    _connectTimeout?.cancel();
+    _connectTimeout = null;
+    final completer = _connectCompleter;
+    if (completer != null && !completer.isCompleted) {
+      completer.completeError(
+        const RealtimeSendException('Realtime connection closed'),
+      );
+    }
+    _connectCompleter = null;
+    _connecting = null;
     final socket = _socket;
     _socket = null;
     if (socket != null) {
@@ -273,6 +365,54 @@ class SocketIoMessagingRealtimeClient implements MessagingRealtimeClient {
   @override
   void send(String event, Map<String, dynamic> payload) {
     _socket?.emit(event, payload);
+  }
+
+  @override
+  Future<Map<String, dynamic>> sendWithAck(
+    String event,
+    Map<String, dynamic> payload, {
+    Duration timeout = const Duration(seconds: 12),
+  }) {
+    final socket = _socket;
+    if (socket == null || !socket.connected) {
+      return Future.error(const RealtimeSendException());
+    }
+    final completer = Completer<Map<String, dynamic>>();
+    final timer = Timer(timeout, () {
+      if (!completer.isCompleted) {
+        completer.completeError(
+          const RealtimeSendException('Realtime acknowledgement timed out'),
+        );
+      }
+    });
+    try {
+      socket.emitWithAck(event, payload, ack: (dynamic response) {
+        if (completer.isCompleted) {
+          return;
+        }
+        timer.cancel();
+        try {
+          final map = _map(response);
+          if (map == null) {
+            completer.completeError(
+              const RealtimeSendException('Invalid realtime acknowledgement'),
+            );
+          } else {
+            completer.complete(map);
+          }
+        } catch (_) {
+          completer.completeError(
+            const RealtimeSendException('Invalid realtime acknowledgement'),
+          );
+        }
+      });
+    } catch (_) {
+      timer.cancel();
+      if (!completer.isCompleted) {
+        completer.completeError(const RealtimeSendException());
+      }
+    }
+    return completer.future;
   }
 
   @override
@@ -477,7 +617,21 @@ class SocketIoMessagingRealtimeClient implements MessagingRealtimeClient {
     final type = map['type'];
     if (callId is String && callerId is String && type is String) {
       _add(
-          RealtimeCallIncoming(callId: callId, callerId: callerId, type: type));
+        RealtimeCallIncoming(
+          callId: callId,
+          callerId: callerId,
+          type: type,
+          callerUsername: map['callerUsername'] is String
+              ? map['callerUsername'] as String
+              : null,
+          callerDisplayName: map['callerDisplayName'] is String
+              ? map['callerDisplayName'] as String
+              : null,
+          callerAvatarUrl: map['callerAvatarUrl'] is String
+              ? map['callerAvatarUrl'] as String
+              : null,
+        ),
+      );
     }
   }
 

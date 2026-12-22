@@ -1,5 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Local call setup/signaling failure with a stable code for localization.
+class CallException implements Exception {
+  const CallException(this.code, [this.message]);
+
+  final String code;
+  final String? message;
+
+  @override
+  String toString() => 'CallException($code${message == null ? '' : ': $message'})';
+}
+
 @immutable
 class CallInfo {
   const CallInfo({

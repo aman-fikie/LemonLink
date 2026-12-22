@@ -89,36 +89,6 @@ const COPY: Record<
     en: { title: 'New story', body: 'A connection shared a new story.' },
     am: { title: 'አዲስ ታሪክ', body: 'አዲስ ታሪክ ተጋርቷል።' },
   },
-  community_requested: {
-    en: {
-      title: 'New join request',
-      body: 'Someone asked to join your community.',
-    },
-    am: {
-      title: 'አዲስ የመቀላቀል ጥያቄ',
-      body: 'አንድ ሰው ማህበረሰብዎን ለመቀላቀል ጠይቋል።',
-    },
-  },
-  community_approved: {
-    en: {
-      title: 'Community request approved',
-      body: 'Your request to join a community was approved.',
-    },
-    am: {
-      title: 'የማህበረሰብ ጥያቄ ተቀባይነት አግኝቷል',
-      body: 'ማህበረሰቡን ለመቀላቀል ያቀረቡት ጥያቄ ተቀባይነት አግኝቷል።',
-    },
-  },
-  community_rejected: {
-    en: {
-      title: 'Community request declined',
-      body: 'Your request to join a community was declined.',
-    },
-    am: {
-      title: 'የማህበረሰብ ጥያቄ አልተቀበለም',
-      body: 'ማህበረሰቡን ለመቀላቀል ያቀረቡት ጥያቄ ተቀባይነት አላገኘም።',
-    },
-  },
   moderation_action: {
     en: {
       title: 'Moderation update',

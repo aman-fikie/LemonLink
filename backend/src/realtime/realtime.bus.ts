@@ -75,6 +75,9 @@ export type RealtimeBusEvent =
       callerId: string;
       calleeId: string;
       callType: 'audio' | 'video';
+      callerUsername: string;
+      callerDisplayName: string;
+      callerAvatarUrl: string | null;
     }
   | {
       type: 'call.accepted';

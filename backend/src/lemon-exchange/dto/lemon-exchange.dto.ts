@@ -121,6 +121,14 @@ export class LemonExchangeDto {
 
   @ApiProperty({ example: null, nullable: true })
   respondedAt!: string | null;
+
+  @ApiPropertyOptional({
+    example: 'b2c3d4e5-0000-4000-8000-000000000002',
+    nullable: true,
+    description:
+      'Direct conversation id. Present in the accept response after the connection is established.',
+  })
+  conversationId?: string;
 }
 
 export class ExchangeListDto {

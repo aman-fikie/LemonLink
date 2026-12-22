@@ -13,7 +13,7 @@ import { setupSwagger } from '../swagger';
 import { AuthRepository } from '../auth/auth.repository';
 import { TokenService } from '../auth/token.service';
 import type { UserRecord } from '../auth/auth.types';
-import type { ProfileRecord } from './profile.types';
+import type { ProfileRecord, PublicProfileRecord } from './profile.types';
 import { ProfileExistsError, ProfilesRepository } from './profiles.repository';
 
 interface FakeSession {
@@ -60,11 +60,13 @@ class FakeAuthRepository {
 class FakeProfilesRepository {
   profiles = new Map<string, ProfileRecord>();
   blocks = new Set<string>();
+  connections = new Set<string>();
   hiddenUsers = new Set<string>();
 
   reset(): void {
     this.profiles.clear();
     this.blocks.clear();
+    this.connections.clear();
     this.hiddenUsers.clear();
   }
 
@@ -102,10 +104,7 @@ class FakeProfilesRepository {
   async findPublicProfile(
     viewerId: string,
     username: string,
-  ): Promise<Omit<
-    ProfileRecord,
-    'locale' | 'created_at' | 'updated_at'
-  > | null> {
+  ): Promise<PublicProfileRecord | null> {
     const profile = [...this.profiles.values()].find(
       (candidate) => candidate.username === username,
     );
@@ -116,6 +115,10 @@ class FakeProfilesRepository {
     ) {
       return null;
     }
+    const [low, high] =
+      viewerId < profile.user_id
+        ? [viewerId, profile.user_id]
+        : [profile.user_id, viewerId];
     return {
       user_id: profile.user_id,
       username: profile.username,
@@ -123,6 +126,7 @@ class FakeProfilesRepository {
       bio: profile.bio,
       avatar_url: profile.avatar_url,
       cover_url: profile.cover_url,
+      is_connected: this.connections.has(`${low}:${high}`),
     };
   }
 
@@ -439,6 +443,8 @@ describe('Profile HTTP endpoints', () => {
         bio: 'Coffee and community.',
         avatarUrl: null,
         coverUrl: null,
+        isConnected: false,
+        canMessage: false,
       });
       const serialized = JSON.stringify(response.body);
       for (const forbidden of [
@@ -452,6 +458,26 @@ describe('Profile HTTP endpoints', () => {
       ]) {
         expect(serialized).not.toContain(forbidden);
       }
+    });
+
+    it('reports connection and messaging eligibility only for connected users', async () => {
+      const token = await tokenFor(userA);
+      const [low, high] = userA < userB ? [userA, userB] : [userB, userA];
+      profilesRepository.connections.add(`${low}:${high}`);
+      const connected = await request(app.getHttpServer())
+        .get('/api/v1/profiles/dawit_kebede')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(connected.body.isConnected).toBe(true);
+      expect(connected.body.canMessage).toBe(true);
+
+      // A block hides the profile entirely, even when a stale connection row exists.
+      profilesRepository.blocks.add(`${userA}:${userB}`);
+      const blocked = await request(app.getHttpServer())
+        .get('/api/v1/profiles/dawit_kebede')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(404);
+      expect(blocked.body.code).toBe('PROFILE_NOT_FOUND');
     });
 
     it('requires authentication and hides unknown or inactive profiles', async () => {

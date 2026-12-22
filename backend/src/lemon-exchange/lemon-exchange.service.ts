@@ -12,7 +12,9 @@ import { ConnectionsService } from '../connections/connections.service';
 import { pairKey } from '../connections/connections.types';
 import { OutboxService } from '../events/outbox.service';
 import { DatabaseService } from '../infra/database.service';
+import { MessagingService } from '../messaging/messaging.service';
 import { FeedCacheService } from '../posts/feed-cache.service';
+import { RealtimeBus } from '../realtime/realtime.bus';
 import {
   ExchangeListDto,
   ExchangeUserDto,
@@ -51,6 +53,8 @@ export class LemonExchangeService {
     private readonly outbox: OutboxService,
     private readonly feedCache: FeedCacheService,
     private readonly rateLimit: RateLimitService,
+    private readonly messaging: MessagingService,
+    private readonly bus: RealtimeBus,
   ) {}
 
   /** FR-17: send a digital lemon. Does not create a connection. */
@@ -151,7 +155,7 @@ export class LemonExchangeService {
    * idempotent and never create a second connection.
    */
   async accept(userId: string, exchangeId: string): Promise<LemonExchangeDto> {
-    const row = await this.database.withTransaction(async (client) => {
+    const result = await this.database.withTransaction(async (client) => {
       const exchange = await this.repository.lockById(client, exchangeId);
       if (!exchange) {
         throw this.exchangeNotFound();
@@ -163,7 +167,14 @@ export class LemonExchangeService {
         });
       }
       if (exchange.status === 'accepted') {
-        return this.loadJoined(client, exchange.id);
+        const row = await this.loadJoined(client, exchange.id);
+        const existing =
+          await this.messaging.findDirectConversationInTransaction(
+            client,
+            exchange.recipient_id,
+            exchange.sender_id,
+          );
+        return { row, conversationId: existing?.id ?? null };
       }
       if (exchange.status !== 'pending') {
         throw this.exchangeNotPending();
@@ -223,11 +234,33 @@ export class LemonExchangeService {
         });
       }
 
-      return this.loadJoined(client, exchange.id);
+      // FR-23: acceptance also makes the private conversation available so
+      // the recipient can open it immediately. The direct_key constraint keeps
+      // one conversation per pair even when the exchange is accepted again.
+      const conversation =
+        await this.messaging.ensureDirectConversationInTransaction(
+          client,
+          exchange.recipient_id,
+          exchange.sender_id,
+        );
+
+      const row = await this.loadJoined(client, exchange.id);
+      return { row, conversationId: conversation.id };
     });
 
+    const { row, conversationId } = result;
     await this.feedCache.invalidateUsers([row.sender_id, row.recipient_id]);
-    return this.toDto(row, userId);
+    if (conversationId) {
+      this.bus.publish({
+        type: 'conversation.updated',
+        conversationId,
+        userIds: [row.sender_id, row.recipient_id],
+      });
+    }
+    return {
+      ...this.toDto(row, userId),
+      ...(conversationId ? { conversationId } : {}),
+    };
   }
 
   /** FR-18: recipient declines. No connection is created. */
